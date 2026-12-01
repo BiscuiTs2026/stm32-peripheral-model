@@ -19,7 +19,7 @@
 - `.arch-roles` 把 `include/pm/pm_time.h` 判为 common（与 `pm_pwm_math.h`/`pm_timer.h`
   同口径），否则 common 实现 include 自己的契约头会被判反向依赖；检查器判定规则未改。
 - 主机单测 705 → 772 checks（新增 67 条：time/rtc/bkp），0 failure；
-  FLASH 28540 → 29128 B（+588 B），RAM 3376 B 不变；
+  FLASH 28540 → 29156 B（+616 B），RAM 3376 B 不变；
   分层 0 ERROR / 20 WARN（新增 2 条与既有同类的“bsp include 组件头”，即 pm_rtc.h / pm_bkp.h）。
 - **未上板**：LSE 起振、掉电走时、VBAT 保持均未验证，README 的“不能做什么”表按未验证记录。
 

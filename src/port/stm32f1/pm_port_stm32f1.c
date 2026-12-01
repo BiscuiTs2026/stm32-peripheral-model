@@ -2548,6 +2548,17 @@ static pm_err_t f1_rtc_open(void *ctx, pm_rtc_t *r, const pm_rtc_cfg_t *cfg,
     }
 
     RCC->BDCR |= RCC_BDCR_RTCEN;
+
+    /* APB-to-RTC shadow synchronization: clear RSF, wait until the counter
+     * registers are readable. Without this the first CNT read can be stale. */
+    RTC->CRL &= ~RTC_CRL_RSF;
+    spin = 0x100000u;
+    while (((RTC->CRL & RTC_CRL_RSF) == 0u) && (spin != 0u)) {
+        spin--;
+    }
+    if ((RTC->CRL & RTC_CRL_RSF) == 0u) {
+        return PM_ERR_TIMEOUT;
+    }
     return PM_OK;
 }
 
