@@ -1380,3 +1380,70 @@ pm_err_t pm_servo_pulse_from_angle(const pm_servo_range_t *range,
   非 50 Hz 帧率（333 Hz）换算、`init` 后 `angle_deg` 与占空比一致、重复 `init` → `PM_ERR_BUSY`、
   `deinit` 后查询 → `PM_ERR_STATE`。
 - 板端：**未验证**。本板舵机在 PB8 / TIM4_CH3（`BOARD_PWM_SERVO`），需上板看实际转角。
+
+## 25. 实时时钟与日历（pm_rtc / pm_time，v0.9.0 新增）
+
+### 25.1 时间表示
+
+- 统一使用 **2000-01-01 00:00:00 起的秒数**（`uint32_t`）。选 2000 而不是 1970，
+  是为了让 32 位计数器多覆盖约 30 年：`0xFFFFFFFF` 对应 2136-02-07。
+- 换算只由 `pm_time.h` 提供，纯整数运算，不引入浮点与 libm：
+  - `pm_time_from_epoch(epoch, &dt)`：永不失败；
+  - `pm_time_to_epoch(&dt, &epoch)`：字段越界返回 `PM_ERR_PARAM`，
+    年份限制 2000..2135；
+  - `weekday` 以周一为 0，2000-01-01 是星期六（5）。
+- 闰年规则按公历：能被 4 整除且（不能被 100 整除或能被 400 整除）。
+
+### 25.2 生命周期与冷/热启动
+
+- `pm_rtc_init()`：`fallback_epoch == 0` → `PM_ERR_PARAM`；无 RTC 后端 → `PM_ERR_STATE`；
+  `hw_id` 越界 → `PM_ERR_RANGE`；重复 init → `PM_ERR_BUSY`。
+- 端口 `open()` 返回 `was_running`：
+  - `true`：备份域已在走，保留原计数；
+  - `false`：备份域是冷的，core 调 `set_seconds(fallback_epoch)` 播种，
+    失败则回到未初始化并返回该错误。
+- `pm_rtc_deinit()` 只释放对象，**不关 RTC**；时间必须跨复位/重配置继续走。
+- `pm_rtc_set()` 拒绝 0（0 与“未设置”无法区分），返回 `PM_ERR_PARAM`。
+- 未初始化时 `now/set` → `PM_ERR_STATE`。
+
+### 25.3 F1 端口约定
+
+- 时钟源固定 LSE 32.768 kHz，预分频 `PRL = 32767` → 1 Hz。
+- `open()` 先使能 PWR/BKP 时钟与 `DBP`，再等 `LSERDY`；超时返回 `PM_ERR_IO`，
+  不改动核心时钟树。
+- 若 `RTCEN` 已置位但 `RTCSEL` 不是 LSE，返回 `PM_ERR_CONFLICT`：
+  改时钟源需要备份域复位，会丢掉正在走的时间。
+- 读 `CNT` 时按 `CNTH/CNTL/CNTH` 双读消除跨 16 位进位。
+- 写 `CNT` 前必须等 `RTOFF`，在 `CNF=1` 窗口内写 `CNTH/CNTL`，写完清 `CNF` 再等 `RTOFF`。
+
+### 25.4 验证
+
+- 主机 `test_time()`：纪元 0 = 2000-01-01 星期六、86400 = 1 月 2 日、
+  2024-02-29 合法、2023-02-29 非法、2100-02-29 非法（百年不闰）、
+  2026-12-01 往返一致且星期二、年份/小时越界 → `PM_ERR_PARAM`。
+- 主机 `test_rtc()`：冷启动播种、advance 后读回、set、热启动保留、重复 init 忙、
+  `now` 在未初始化时 `PM_ERR_STATE`。
+- 板端：**未验证**。LSE 起振、复位后继续走时、VBAT 掉电保持都需要上板实测。
+
+## 26. 备份寄存器（pm_bkp，v0.9.0 新增）
+
+### 26.1 语义
+
+- 备份域是一小块掉电保持的存储，不是 Flash；备份域断电即丢。
+- `pm_bkp_init()`：`count == 0` → `PM_ERR_PARAM`；无 BKP 后端 → `PM_ERR_STATE`；
+  `hw_id` 越界 → `PM_ERR_RANGE`；端口不支持的 `count` → `PM_ERR_PARAM`；
+  重复 init → `PM_ERR_BUSY`。
+- `index` 是 0 基，必须 `< count`，否则 `PM_ERR_RANGE`；读未写过的寄存器在 F1 上返回 0。
+- `pm_bkp_deinit()` 不清值；只释放对象。
+
+### 26.2 F1 端口约定
+
+- `BKP_DR1..DR10` 对应索引 0..9；寄存器是 32 位字宽、只用低 16 位。
+- `open()` 使能 PWR/BKP 时钟与 `DBP` 后返回；值本身不初始化。
+- RTC 与 BKP 共用备份域写保护，`close()` 不恢复 `DBP`，避免另一个打开者被意外锁死。
+
+### 26.3 验证
+
+- 主机 `test_bkp()`：默认 0、写读回 0xBEEF、索引越界、count 0/11、重复 init 忙、
+  deinit 后值保留、未初始化读写 `PM_ERR_STATE`。
+- 板端：**未验证**。真实写入与复位保持需要上板实测。

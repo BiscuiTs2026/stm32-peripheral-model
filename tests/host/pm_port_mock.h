@@ -16,6 +16,9 @@
 #define MOCK_TONE_COUNT 1u
 #define MOCK_TRACK_COUNT 1u
 #define MOCK_ENCODER_COUNT 1u
+#define MOCK_RTC_COUNT  1u
+#define MOCK_BKP_COUNT  1u
+#define MOCK_BKP_REGS   10u
 #define MOCK_TX_CAPTURE_SIZE 4096u
 #define MOCK_SPI_CAPTURE_SIZE 256u
 #define MOCK_I2C_CAPTURE_SIZE 256u
@@ -86,5 +89,17 @@ int             mock_track_is_open(uint8_t hw_id);
 void            mock_encoder_set_initial_ab(uint8_t hw_id, uint8_t ab);
 void            mock_encoder_set_button(uint8_t hw_id, int pressed);
 int             mock_encoder_is_open(uint8_t hw_id);
+
+/* RTC: the mock is a plain seconds counter. `running` models the backup
+ * domain surviving a reset; a cold domain makes the core seed the fallback. */
+int             mock_rtc_is_open(uint8_t hw_id);
+int             mock_rtc_is_running(uint8_t hw_id);
+void            mock_rtc_set_running(uint8_t hw_id, int running);
+uint32_t        mock_rtc_seconds(uint8_t hw_id);
+void            mock_rtc_advance(uint8_t hw_id, uint32_t seconds);
+
+/* BKP: 10 x 16-bit registers, zero after mock_reset(). */
+int             mock_bkp_is_open(uint8_t hw_id);
+uint16_t        mock_bkp_value(uint8_t hw_id, uint8_t index);
 
 #endif /* PM_PORT_MOCK_H */

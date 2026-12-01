@@ -21,10 +21,11 @@ set(PM_TEST_SOURCES
     ../../src/core/pm_gpio.c
     ../../src/core/pm_uart.c
     ../../src/common/pm_pwm_math.c
+    ../../src/common/pm_time.c
     ../../src/common/pm_timer.c
 )
 set(PM_TEST_DEFS "")
-foreach(mod spi i2c adc pwm tone track encoder relay motor servo)
+foreach(mod spi i2c adc pwm tone track encoder relay motor servo rtc bkp)
     string(TOUPPER ${mod} PM_MOD_UPPER)
     if(EXISTS ${PM_TEST_ROOT}/include/pm/pm_${mod}.h AND
        EXISTS ${PM_TEST_ROOT}/src/core/pm_${mod}.c)

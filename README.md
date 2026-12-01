@@ -4,8 +4,8 @@
 
 一套按"接口契约优先"方式组织的 STM32F1 外设代码：上层只依赖 `include/pm/` 里的公共 API，芯片相关的一切都收敛在 port 层。目标是换板子只改一张引脚表，换芯片只换一个 port 目录，核心逻辑永远能在主机上跑单测。
 
-当前版本 **v0.8.0**（定时器外部占用改报 `PM_ERR_BUSY`，返回值语义变更，见 changelog），配套 STM32F103C8T6 最小系统板（72 MHz、20 KB RAM、64 KB Flash）。
-已实现 GPIO、UART、SPI（主机全双工，中断 + 可选 DMA）、I2C（主机，中断状态机，支持写读合并；repeated START 仅适用于寄存器型器件）、ADC（单通道单次转换，EOC 中断）、PWM（定时器比较输出）、软件音调（TIM3 中断翻转）、循迹（单路数字量）、正交编码器（AB x4，可选按键输入）、继电器（单路 GPIO，极性必填）、电机（DRV8833 形态，双 PWM 输入，含滑行/刹车两种停止）与舵机（角度↔脉宽映射，独立成模型）。
+当前版本 **v0.9.0**（新增 RTC 秒计数器与 BKP 备份寄存器模型，见 changelog；v0.8.0 的定时器外部占用语义不变），配套 STM32F103C8T6 最小系统板（72 MHz、20 KB RAM、64 KB Flash）。
+已实现 GPIO、UART、SPI（主机全双工，中断 + 可选 DMA）、I2C（主机，中断状态机，支持写读合并；repeated START 仅适用于寄存器型器件）、ADC（单通道单次转换，EOC 中断）、PWM（定时器比较输出）、软件音调（TIM3 中断翻转）、循迹（单路数字量）、正交编码器（AB x4，可选按键输入）、继电器（单路 GPIO，极性必填）、电机（DRV8833 形态，双 PWM 输入，含滑行/刹车两种停止）、舵机（角度↔脉宽映射，独立成模型）、RTC（32 位秒计数器，LSE 32768 分频）与 BKP（10 个 16 位备份寄存器）。
 
 > **使用前必读**：`include/pm/*.h` 里的 `struct pm_xxx` 字段（`magic`、`state` 等）是公开可见的——
 > 对象由调用方静态分配。但**结构体布局不承诺 ABI 稳定**：跨版本不要按字段偏移序列化，
@@ -24,7 +24,7 @@ cmake --build build-host --config Debug
 ctest --test-dir build-host -C Debug --output-on-failure
 ```
 
-期望输出 `705 checks, 0 failure(s)`（2026-11-21 复跑，MSVC 19.51，C11，Debug），退出码 0。
+期望输出 `772 checks, 0 failure(s)`（2026-12-01 复跑，MSVC 19.51，C11，Debug），退出码 0。
 
 最小单测示例（加到 `tests/host/test_main.c`，并在 `main()` 里调用）：
 
@@ -40,7 +40,7 @@ static void test_ringbuf_minimal(void)
 }
 ```
 
-`CHECK` 宏自己计数，失败时打印文件名与行号；断言总数变化时同步更新 README 里的断言数（当前 705）。
+`CHECK` 宏自己计数，失败时打印文件名与行号；断言总数变化时同步更新 README 里的断言数（当前 772）。
 
 ## 能做什么
 
@@ -73,12 +73,15 @@ static void test_ringbuf_minimal(void)
 | 电机 | 寄存器级已随板端固件上板验证（「已集成案例」）；2026-11-20 上午人工验收通过（板端 M4：正反转均从静止起动、25/50/75/100 占空比八组全过、转速随占空比变化、`fwd/rev` 对应两种相反转向）；**机械制动效果（brake 是否真停转子）仍未验**；形态仅适用 DRV8833 |
 | 超声 | 已上板且 `DIST` 有读数；2026-11-20 晚人工验收通过（板端 §141：`DIST cm=111.6 us=6471` 换算逐位核对，用户判定"没有问题，可通过"）；**未用尺子逐点对照，绝对误差/线性度未量化**；与编码器的并发已由用户口述验收通过（板端 §142，无原始回包留存） |
 | 舵机 | 已上板并于 2026-11-20 晚人工验收通过（板端 §140：五档脉宽与 `servo_pulse_from_deg()` 逐条吻合、`PWM stat/dbg` 自洽）；机械角度/到位抖动/回弹、堵转电流、长时间保持未仪器测量 |
+| RTC | 只验证了主机 mock 的生命周期与冷/热备份域分支；LSE 起振、断电保时、CNT 写入后走时未上板验证 |
+| BKP | 只验证了主机 mock 的读写与越界；真实备份域写入、掉电保持与 VBAT 行为未上板验证 |
 
 已在真实板卡上验证的只有：时钟（HSE→PLL 72 MHz）、UART 收发、I2C 对 AHT20 的读时序；
 外加 PWM 通道、电机、舵机、编码器、继电器、循迹、超声——它们由真实固件集成后上板，但各自验到
 哪一步差别很大，见「已集成案例」的分级表。
 
-此外当前不提供：DMA 通用抽象、RTC、Flash、看门狗、FreeRTOS 集成、CMake presets；
+此外当前不提供：DMA 通用抽象、Flash、看门狗、FreeRTOS 集成、CMake presets；
+RTC 只提供 32 位秒计数器与日历换算，不提供闹钟、唤醒与亚秒读回；
 同一硬件定时器的通道共享周期，不同频率同时使用会返回 `PM_ERR_BUSY`，跨模块抢同一颗
 定时器返回 `PM_ERR_CONFLICT`。
 
@@ -92,7 +95,7 @@ static void test_ringbuf_minimal(void)
 | ARM 交叉编译 | 通过 | `arm-none-eabi-gcc 14.3.1`，无项目代码警告 |
 | 链接 | 通过 | Flash 28540 B / 64 KB（43.55%），RAM 3376 B / 20 KB（16.48%） |
 | 产物 | 已生成 | `pm_f103_demo`（ELF）/ `.bin`（28540 B）/ `.hex` / `.map` |
-| 主机单测 | 通过 | 705 项断言，0 失败（MSVC 19.51，C11；2026-11-21 复跑） |
+| 主机单测 | 通过 | 772 项断言，0 失败（MSVC 19.51，C11；2026-12-01 复跑） |
 | 动态分配 | 不存在 | `nm` 中无 `malloc` / `free` / `_sbrk` |
 | 向量表 | 正确 | 首字 `0x20005000`（20 KB RAM 顶），Reset_Handler `0x08000229`（Thumb） |
 | **上板运行** | **部分验证** | 时钟与 UART 收发已在真实板卡上验证；I2C 已用板载 AHT20（0x70）验证触发/读取时序；PWM 通道、电机、舵机、编码器、继电器、循迹、超声已由板端固件集成并上板，验证深度逐条不同（「已集成案例」）；SPI、ADC、软件音调未接真实器件/负载 |
@@ -117,6 +120,7 @@ static void test_ringbuf_minimal(void)
 | v0.7.0 | + 定时器号对齐板端 / 时基交叉相乘 / PB9 只用软件音调 / MIT 许可 | 28536 B（43.54%） | 3376 B（16.48%） | +100 B / −8 B |
 | v0.7.1 | **仅文档补丁**：代码与 v0.7.0 完全相同；新增「已集成案例」+ 四处验证状态表述修正 | 28536 B（43.54%） | 3376 B（16.48%） | 0 / 0 |
 | v0.8.0 | 外部占用改报 `PM_ERR_BUSY`（返回值语义变更）+ 新增 `pm_timer_claim_at()` 查占用方 | 28540 B（43.55%） | 3376 B（16.48%） | +4 B / 0 |
+| v0.9.0 | + RTC 秒计数器（LSE 32768 分频）、BKP 备份寄存器、`pm_time` 日历换算 | 29128 B（44.45%） | 3376 B（16.48%） | +588 B / 0 |
 
 v0.6 一行取自本次工作树的构建输出（提交后可用同一命令复现）；增量主要是 `pm_servo`
 组合层、`pm_timer` 探测钩子与 `pm_i2c` 分类/计数，RAM 只增一个对象字段的尾部填充。
@@ -249,7 +253,7 @@ docs/01-layering.md     目录、依赖、时序、移植
 docs/02-changelog.md    结构性变更记录与文件移动留痕
 include/pm/             公共头，无厂商类型
 src/core/               与硬件无关的模型（可在主机编译）
-src/common/             与硬件无关的纯逻辑（时基数学、定时器仲裁），任何层可依赖
+src/common/             与硬件无关的纯逻辑（时基数学、定时器仲裁、日历换算），任何层可依赖
 src/osal/               Cortex-M3 的时基与临界区
 src/port/stm32f1/       HAL 后端、UART/SPI/I2C/ADC/PWM/tone/track/encoder ISR、pm_port_get()
 platform/stm32f103/     板级引脚表、启动文件、链接脚本、HAL 配置
@@ -348,7 +352,7 @@ ctest --test-dir build-host -C Debug --output-on-failure
 ```
 
 `ctest` 与直接跑 `build-host/Debug/pm_host_tests.exe` 等价，二者之一即可；
-输出形如 `705 checks, 0 failure(s)`，退出码 0 表示全过。
+输出形如 `772 checks, 0 failure(s)`，退出码 0 表示全过。
 
 ---
 
@@ -627,6 +631,40 @@ if (pm_encoder_button(&s_enc, &pressed) == PM_OK && pressed) {
   `*pressed = false`——"没装"不是故障；本板按键在 PB15，与 SPI2_MOSI 复用，不能同时用；
 - 三者都走定时器/引脚仲裁，规则见契约 §17–§20。
 
+### RTC / BKP（v0.9.0）
+
+```c
+static pm_rtc_t s_rtc;
+static pm_bkp_t s_bkp;
+
+/* 2026-01-01 00:00:00, seconds since 2000-01-01. Used only on a cold
+ * backup domain; a running RTC keeps its own counter. */
+static const pm_rtc_cfg_t rtc_cfg = {
+    .hw_id = 0u, .fallback_epoch = 821260800u,
+};
+static const pm_bkp_cfg_t bkp_cfg = { .hw_id = 0u, .count = 10u };
+
+(void)pm_bkp_init(&s_bkp, &bkp_cfg);
+(void)pm_rtc_init(&s_rtc, &rtc_cfg);
+
+uint32_t epoch;
+if (pm_rtc_now(&s_rtc, &epoch) == PM_OK) {
+    pm_datetime_t dt;
+    pm_time_from_epoch(epoch, &dt);      /* pure, host-testable */
+}
+
+uint16_t saved;
+(void)pm_bkp_read(&s_bkp, 0u, &saved);
+(void)pm_bkp_write(&s_bkp, 0u, 0x1234u);
+```
+
+- RTC 的时钟源是 LSE 32.768 kHz；`open()` 会等 `LSERDY`，失败返回 `PM_ERR_IO`，
+  不会把核心时钟拖回 HSI；
+- 冷备份域（`was_running == false`）由 core 写入 `fallback_epoch`，热启动保留原计数；
+- `pm_rtc_now()` 返回秒；日历换算用 `pm_time_from_epoch()`，不引入浮点；
+- BKP 的 10 个 16 位寄存器掉电保持；写入前 `open()` 已打开备份域写保护；
+- 两者都未上板验证（只有主机 mock），见「不能做什么」表。
+
 ---
 
 ## 与四层架构的关系
@@ -639,8 +677,8 @@ APP → components → OSAL → BSP(本仓库的 pm_* 契约) → 芯片后端 �
 
 - `pm_osal.h` 是 OSAL 的对外面，裸机实现放在 `src/osal/`；
 - `pm_port.h` 是 BSP 的接缝，芯片实现放在 `src/port/`；
-- `common`（`include/pm/pm_common.h`、`pm_err.h`、`pm_pwm_math.h`、`pm_timer.h`，
-  实现 `src/common/`）是任何层可依赖的纯逻辑：错误码、定点数学、定时器仲裁；
+- `common`（`include/pm/pm_common.h`、`pm_err.h`、`pm_pwm_math.h`、`pm_timer.h`、`pm_time.h`，
+  实现 `src/common/`）是任何层可依赖的纯逻辑：错误码、定点数学、定时器仲裁、日历换算；
   common 不依赖任何层，也不得出现寄存器访问、HAL 调用或厂商头；
 - APP 与 components 只 include `include/pm/`。
 
@@ -667,11 +705,11 @@ python3 tools/check_layering.py . --roles .arch-roles
   链接脚本固定段冲突等。
 - **WARN** 是"需要人看，但按当前设计有意接受"的形态，只打印，不影响退出码与合并。
 
-当前基线：**0 ERROR / 18 WARN**。这 18 条 WARN 是同一类设计形态，不是待修问题：
+当前基线：**0 ERROR / 20 WARN**。这 20 条 WARN 是同一类设计形态，不是待修问题：
 
-- 8 条：`src/port/stm32f1/pm_port_stm32f1.c` 第 29/33/36/39/42/45/48/51 行 include 组件层
-  头文件（`pm_uart.h` 等八个模块），只取句柄类型与 ISR 钩子声明，不调用组件公开 API；
-- 10 条：同文件第 391/401/413/780/792/1161/1165/1385/1394/2461 行调用 `pm_*_hw_*`
+- 10 条：`src/port/stm32f1/pm_port_stm32f1.c` 第 29/33/36/39/42/45/48/51/54/57 行 include 组件层
+  头文件（`pm_uart.h` 等十个模块，v0.9.0 新增 `pm_rtc.h`/`pm_bkp.h`），只取句柄类型与 ISR 钩子声明，不调用组件公开 API；
+- 10 条：同文件第 397/407/419/786/798/1167/1171/1391/1400/2467 行调用 `pm_*_hw_*`
   ISR 钩子，这些钩子按契约只允许端口层在中断上下文调用。
 
 即：WARN 记录的是"依赖倒置 + 中断回投"这两条设计选择。WARN 数量或内容变化时，
@@ -728,7 +766,8 @@ CI 的固件工具链钉在 14.3.rel1，与本地 `gnu-tools-for-stm32 14.3.1+st
 
 ## 已知限制
 
-- DMA 抽象、RTC、Flash、看门狗尚未实现；
+- DMA 抽象、Flash、看门狗尚未实现；RTC 只提供 32 位秒计数器与日历换算，
+  不提供闹钟、唤醒、亚秒读回，也未上板验证 LSE 起振与掉电走时；
 - ADC 只做单通道、单次、软件触发；没有扫描、连续转换、注入通道与 DMA；未上板验证；
 - PWM 只做比较输出（PWM 模式 1）；同一 TIM 的通道共享周期，TIM2 两路电机必须同频；
   本板 TIM4 只开舵机一路（蜂鸣器走 TIM3 软件音调，不占 TIM4）；通道配置已上板；

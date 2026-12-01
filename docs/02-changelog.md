@@ -3,6 +3,26 @@
 只记录跨版本的结构性变动，以及"事后容易被误判为丢文件"的操作。接口细节以
 [docs/00-contract.md](00-contract.md) 为准。
 
+## v0.9.0（2026-12-01，未发布）
+
+**新增 RTC 秒计数器与 BKP 备份寄存器模型**，均为纯增量 API，未改既有签名。
+
+- 新模块 `pm_rtc`（`include/pm/pm_rtc.h`、`src/core/pm_rtc.c`）：32 位秒计数器，
+  纪元 2000-01-01；`open()` 由端口打开备份域并选择 LSE；冷备份域写 `fallback_epoch`，
+  热启动保留计数；`deinit()` 不停表。
+- 新模块 `pm_bkp`（`include/pm/pm_bkp.h`、`src/core/pm_bkp.c`）：10 个 16 位后备寄存器，
+  0 基索引，越界 `PM_ERR_RANGE`；值在 deinit 后保留。
+- 新 common 纯逻辑 `pm_time`（`include/pm/pm_time.h`、`src/common/pm_time.c`）：
+  纪元↔年月日时分秒与星期，闰年规则（2000/2024 闰，2100 不闰）。
+- `pm_port.h` 增加 `pm_rtc_ops_t` / `pm_bkp_ops_t` 与注册表字段；F1 端口用寄存器直写
+  （不引入 HAL RTC 模块），LSE 32768 分频到 1 Hz，`BKP_DR1..DR10` 映射到索引 0..9。
+- `.arch-roles` 把 `include/pm/pm_time.h` 判为 common（与 `pm_pwm_math.h`/`pm_timer.h`
+  同口径），否则 common 实现 include 自己的契约头会被判反向依赖；检查器判定规则未改。
+- 主机单测 705 → 772 checks（新增 67 条：time/rtc/bkp），0 failure；
+  FLASH 28540 → 29128 B（+588 B），RAM 3376 B 不变；
+  分层 0 ERROR / 20 WARN（新增 2 条与既有同类的“bsp include 组件头”，即 pm_rtc.h / pm_bkp.h）。
+- **未上板**：LSE 起振、掉电走时、VBAT 保持均未验证，README 的“不能做什么”表按未验证记录。
+
 ## v0.8.0（2026-11-20）
 
 **返回值语义变更**：定时器已被非模型代码启动/重配时，`pm_timer_claim()` 与
