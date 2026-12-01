@@ -64,6 +64,14 @@ void            mock_adc_set_auto_complete(int on);
 void            mock_adc_set_fail(int on);
 void            mock_adc_complete(void);
 
+/* ADC scan: start() completes with the configured rank array, or fails, or
+ * stays in flight for mock_adc_scan_complete(). */
+int             mock_adc_scan_is_open(uint8_t hw_id);
+void            mock_adc_scan_set_values(const uint16_t *values, uint8_t count);
+void            mock_adc_scan_set_auto_complete(int on);
+void            mock_adc_scan_set_fail(int on);
+void            mock_adc_scan_complete(void);
+
 /* PWM: the mock records what the model asked for and reports the requested
  * frequency as the effective one. */
 int             mock_pwm_is_open(uint8_t hw_id);

@@ -4,8 +4,8 @@
 
 一套按"接口契约优先"方式组织的 STM32F1 外设代码：上层只依赖 `include/pm/` 里的公共 API，芯片相关的一切都收敛在 port 层。目标是换板子只改一张引脚表，换芯片只换一个 port 目录，核心逻辑永远能在主机上跑单测。
 
-当前版本 **v0.9.0**（新增 RTC 秒计数器与 BKP 备份寄存器模型，见 changelog；v0.8.0 的定时器外部占用语义不变），配套 STM32F103C8T6 最小系统板（72 MHz、20 KB RAM、64 KB Flash）。
-已实现 GPIO、UART、SPI（主机全双工，中断 + 可选 DMA）、I2C（主机，中断状态机，支持写读合并；repeated START 仅适用于寄存器型器件）、ADC（单通道单次转换，EOC 中断）、PWM（定时器比较输出）、软件音调（TIM3 中断翻转）、循迹（单路数字量）、正交编码器（AB x4，可选按键输入）、继电器（单路 GPIO，极性必填）、电机（DRV8833 形态，双 PWM 输入，含滑行/刹车两种停止）、舵机（角度↔脉宽映射，独立成模型）、RTC（32 位秒计数器，LSE 32768 分频）与 BKP（10 个 16 位备份寄存器）。
+当前版本 **v0.10.0**（新增 ADC 多通道扫描 + DMA 模型 `pm_adc_scan`，见 changelog；v0.9.0 的 RTC/BKP 与 v0.8.0 的定时器外部占用语义不变），配套 STM32F103C8T6 最小系统板（72 MHz、20 KB RAM、64 KB Flash）。
+已实现 GPIO、UART、SPI（主机全双工，中断 + 可选 DMA）、I2C（主机，中断状态机，支持写读合并；repeated START 仅适用于寄存器型器件）、ADC（单通道单次转换，EOC 中断；另有多通道扫描 + DMA，v0.10.0）、PWM（定时器比较输出）、软件音调（TIM3 中断翻转）、循迹（单路数字量）、正交编码器（AB x4，可选按键输入）、继电器（单路 GPIO，极性必填）、电机（DRV8833 形态，双 PWM 输入，含滑行/刹车两种停止）、舵机（角度↔脉宽映射，独立成模型）、RTC（32 位秒计数器，LSE 32768 分频）与 BKP（10 个 16 位备份寄存器）。
 
 > **使用前必读**：`include/pm/*.h` 里的 `struct pm_xxx` 字段（`magic`、`state` 等）是公开可见的——
 > 对象由调用方静态分配。但**结构体布局不承诺 ABI 稳定**：跨版本不要按字段偏移序列化，
@@ -40,11 +40,11 @@ static void test_ringbuf_minimal(void)
 }
 ```
 
-`CHECK` 宏自己计数，失败时打印文件名与行号；断言总数变化时同步更新 README 里的断言数（当前 772）。
+`CHECK` 宏自己计数，失败时打印文件名与行号；断言总数变化时同步更新 README 里的断言数（当前 794）。
 
 ## 能做什么
 
-- 驱动 GPIO、UART、SPI（主机全双工）、I2C（主机，可选错误分类计数）、ADC（单通道单次）、
+- 驱动 GPIO、UART、SPI（主机全双工）、I2C（主机，可选错误分类计数）、ADC（单通道单次 / 多通道扫描 + DMA）、
   PWM（定时器比较输出）、软件音调、循迹、正交编码器（可选按键）、继电器、电机（DRV8833）、
   舵机（角度接口）；
 - 定时器是共享资源：模块在 init 时声明 TIM/PSC/ARR/通道，冲突返回 `PM_ERR_CONFLICT`，
@@ -64,7 +64,7 @@ static void test_ringbuf_minimal(void)
 | --- | --- |
 | SPI | 未接从机；只验证了主机初始化、中断/DMA 收发路径与主机 mock |
 | I2C | 已用板载 AHT20（0x70）验证读时序；OLED（0x7A）未验证 |
-| ADC | 未接真实信号源；只验证了转换流程与主机 mock |
+| ADC | 单通道单次：未接真实信号源，只验证了转换流程与主机 mock。扫描 + DMA（v0.10.0）只有主机 mock，本仓未提供 F1 端口实现，上板未验证 |
 | PWM | 配置与占空比换算已由板端固件上板验证（「已集成案例」）；舵机负载已于 2026-11-20 晚人工验收通过（板端 §140：五档脉宽 0°→500us…180°→2500us 与 `servo_pulse_from_deg()` 逐条吻合）；机械角度精度/带载表现未仪器测量 |
 | 软件音调 | 未上板；主机 mock 覆盖生命周期与参数校验，声学效果未验证 |
 | 循迹 | 已随板端固件接入本仓 core，但只验到编译通过与原命令回包不变（「已集成案例」）；极性判定与 PB14/SPI2 互斥另有主机单测 |
@@ -121,6 +121,7 @@ RTC 只提供 32 位秒计数器与日历换算，不提供闹钟、唤醒与亚
 | v0.7.1 | **仅文档补丁**：代码与 v0.7.0 完全相同；新增「已集成案例」+ 四处验证状态表述修正 | 28536 B（43.54%） | 3376 B（16.48%） | 0 / 0 |
 | v0.8.0 | 外部占用改报 `PM_ERR_BUSY`（返回值语义变更）+ 新增 `pm_timer_claim_at()` 查占用方 | 28540 B（43.55%） | 3376 B（16.48%） | +4 B / 0 |
 | v0.9.0 | + RTC 秒计数器（LSE 32768 分频）、BKP 备份寄存器、`pm_time` 日历换算 | 29156 B（44.49%） | 3376 B（16.48%） | +616 B / 0 |
+| v0.10.0 | + ADC 多通道扫描 + DMA 模型 `pm_adc_scan`（仅核心与主机 mock） | 29168 B（44.51%） | 3376 B（16.48%） | +12 B / 0 |
 
 v0.6 一行取自本次工作树的构建输出（提交后可用同一命令复现）；增量主要是 `pm_servo`
 组合层、`pm_timer` 探测钩子与 `pm_i2c` 分类/计数，RAM 只增一个对象字段的尾部填充。
@@ -520,6 +521,37 @@ while (pm_adc_poll(&s_adc, &evt, NULL, NULL)) {
 - PA5 与 SPI1_SCK 复用，用 SPI1 前必须先 `pm_adc_deinit`。
 
 完整规则见 [docs/00-contract.md](docs/00-contract.md) 第 13 节。
+
+### ADC 扫描 + DMA（v0.10.0）
+
+```c
+static pm_adc_scan_t s_scan;
+
+static const pm_adc_scan_cfg_t scan_cfg = {
+    .hw_id       = 0u,                       /* ADC1 */
+    .count       = 2u,
+    .channels    = { 4u, 5u },               /* PA4=NTC, PA5=pot，按 rank 顺序 */
+    .sample_time = PM_ADC_SAMPLE_55CYCLES_5,
+    .vref_mv     = 3300u,
+};
+
+(void)pm_adc_scan_init(&s_scan, &scan_cfg);
+(void)pm_adc_scan_start(&s_scan);            /* DMA 完成后端口回调 hw_done */
+
+uint16_t raw[2];
+if (pm_adc_scan_read(&s_scan, raw, 2u) == PM_OK) {
+    uint16_t mv = pm_adc_scan_to_mv(&s_scan, raw[0]);
+}
+```
+
+- 一次扫描按 `channels[]` 顺序转换 `count`（1～4）个通道，端口用连续扫描 + DMA 搬运，
+  完成后在 DMA 中断里调 `pm_adc_scan_hw_done()`；模型不阻塞。
+- `pm_adc_scan_read()` 在首轮完成前返回 `PM_ERR_AGAIN`，上一轮出错返回 `PM_ERR_IO`，
+  `cap < count` 返回 `PM_ERR_PARAM`。
+- 与单次模型 `pm_adc` 并存，二者共用同一 ADC 实例时由接入方保证不并发。
+- 本仓只提供核心与主机 mock；F1 板上实现（ADC1 + DMA1_Channel1）在板端固件里，未回灌本仓。
+
+完整规则见 [docs/00-contract.md](docs/00-contract.md) §13.8。
 
 ### PWM（定时器比较输出）
 

@@ -645,6 +645,56 @@ init -> (read / read_mv / poll)* -> deinit
    - 用 `PM_ADC_TIMEOUT_NOW` 启动后连续 `poll`：应拿到 `ADC_DONE`（`arg` = raw）；
      拿不到就查 NVIC 与 ADC 时钟，而不是反复重试。
 
+### 13.8 多通道扫描 + DMA（v0.10.0）
+
+本节是 §13 的增量能力，不改变单通道单次模型 `pm_adc` 的既有行为。
+
+**能力边界**
+
+- 一次扫描按 `cfg.channels[]` 顺序转换 `count`（1～4）个通道；端口负责建立 rank 序列、
+  连续转换与 DMA 搬运，模型只做参数校验、单次在途规则与结果缓存。
+- 原始值仍为右对齐 12 位（0～4095），`pm_adc_scan_to_mv()` 与 `pm_adc_to_mv()` 同公式。
+- 采样时间、`vref_mv` 的校验范围与 §13.2 相同。
+
+**生命周期与返回值**
+
+```
+init -> start -> (read)* -> deinit
+```
+
+| 返回码 | 含义 |
+| --- | --- |
+| `PM_OK` | `init` / `start` 成功，或 `read` 取到已完成的整轮结果 |
+| `PM_ERR_PARAM` | `count` 越界、采样时间越界、`vref_mv` 不在 1000～5000，或 `read` 的 `cap < count` |
+| `PM_ERR_RANGE` | `hw_id` 越界（端口判定） |
+| `PM_ERR_STATE` | 对象未初始化，或端口没有扫描后端 |
+| `PM_ERR_BUSY` | 重复 `init`，或上一轮扫描尚未完成 |
+| `PM_ERR_AGAIN` | 首轮尚未完成，还没有可读结果 |
+| `PM_ERR_IO` | 上一轮扫描报告错误 |
+
+- `start` 置 `active=1` 后调用端口 `start`；端口启动失败时模型把 `active` 清回 0。
+- `read` 不改写调用方缓冲区，除非返回 `PM_OK`。
+- `deinit` 先 `abort` 在途扫描再 `close`，幂等。
+
+**ISR 到主循环**
+
+| 数据 | 生产者 | 消费者 | 同步方式 |
+| --- | --- | --- | --- |
+| `active` | 主循环置位；完成/错误 ISR 清零 | 两侧 | 临界区 |
+| `done` / `error` / `value[]` | 完成/错误 ISR | 主循环 `read` | ISR 先写值、屏障后置 `done` |
+| `scans` / `errors` | 完成/错误 ISR | 诊断 | 只增计数 |
+
+- 端口在 DMA 传输完成中断里把整轮原始值交给 `pm_adc_scan_hw_done()`；错误走
+  `pm_adc_scan_hw_error()`。ISR 不调用用户代码。
+- 值超过 4095 时按 4095 夹取；`hw_done` 的 `count` 小于配置的 `count` 视为错误。
+
+**本仓实现范围**
+
+- 本版本只提供 `include/pm/pm_adc_scan.h`、`src/core/pm_adc_scan.c`、主机 mock 与单测；
+  未提供 F1 端口实现，也没有上板证据。
+- 板端（`multi-mode-test-bench`）用 ADC1 + DMA1_Channel1 实现同样的端口契约，
+  属于应用侧实现，不回灌本仓；两边的行为约定以本节为准。
+
 ---
 
 ## 14. PWM 模型（v0.4 新增）

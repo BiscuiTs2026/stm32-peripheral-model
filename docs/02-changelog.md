@@ -3,6 +3,23 @@
 只记录跨版本的结构性变动，以及"事后容易被误判为丢文件"的操作。接口细节以
 [docs/00-contract.md](00-contract.md) 为准。
 
+## v0.10.0（2026-12-01，未发布）
+
+**新增 ADC 多通道扫描 + DMA 模型**，纯增量 API，未改既有签名。
+
+- 新模块 `pm_adc_scan`（`include/pm/pm_adc_scan.h`、`src/core/pm_adc_scan.c`）：
+  一次按 rank 顺序转换 1～4 个通道；端口建序列并使能 DMA，完成后在中断里回调
+  `pm_adc_scan_hw_done()`，错误走 `pm_adc_scan_hw_error()`；模型负责参数校验、
+  单轮在途规则与结果缓存，`read()` 在完成前返回 `PM_ERR_AGAIN`。
+- `pm_port.h` 增加 `pm_adc_scan_cfg_t`、`pm_adc_scan_ops_t` 与注册表字段
+  `.adc_scan` / `.adc_scan_ctx` / `.adc_scan_count`；单次模型 `pm_adc` 不变。
+- 主机 mock `pm_port_mock.c` 增加扫描后端与完成/失败注入；新增 `test_adc_scan()`
+  覆盖正常完成、容量不足、在途 BUSY、错误 IO、`count=0`。
+- 主机单测 772 → 794 checks，0 failure；FLASH 29156 → 29168 B（+12 B），
+  RAM 3376 B 不变；分层 0 ERROR / 20 WARN 不变。
+- **未上板**：本仓只提供核心与主机 mock，未提供 F1 端口实现；板端 ADC1 +
+  DMA1_Channel1 的实现在应用仓，未回灌本仓。
+
 ## v0.9.0（2026-12-01，未发布）
 
 **新增 RTC 秒计数器与 BKP 备份寄存器模型**，均为纯增量 API，未改既有签名。

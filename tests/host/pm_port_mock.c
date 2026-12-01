@@ -25,6 +25,9 @@
 #if defined(PM_ENABLE_ADC)
 #include "pm_adc.h"
 #endif
+#if defined(PM_ENABLE_ADC_SCAN)
+#include "pm_adc_scan.h"
+#endif
 #if defined(PM_ENABLE_PWM)
 #include "pm_pwm.h"
 #endif
@@ -477,6 +480,83 @@ static const pm_adc_ops_t s_adc_ops = {
 
 #endif /* PM_ENABLE_ADC */
 
+#if defined(PM_ENABLE_ADC_SCAN)
+/* -------------------------------------------------------------- ADC SCAN */
+
+#define MOCK_ADC_SCAN_COUNT 1u
+
+static uint8_t        s_scan_open[MOCK_ADC_SCAN_COUNT];
+static uint8_t        s_scan_auto = 1u;
+static uint8_t        s_scan_fail;
+static uint8_t        s_scan_count = 2u;
+static uint16_t       s_scan_values[PM_ADC_SCAN_MAX] = { 100u, 200u, 300u, 400u };
+static pm_adc_scan_t *s_scan_owner[MOCK_ADC_SCAN_COUNT];
+
+static pm_err_t mock_adc_scan_open(void *ctx, pm_adc_scan_t *s,
+                                   const pm_adc_scan_cfg_t *cfg)
+{
+    (void)ctx;
+
+    if ((s == NULL) || (cfg == NULL)) {
+        return PM_ERR_NULL;
+    }
+    if (cfg->hw_id >= MOCK_ADC_SCAN_COUNT) {
+        return PM_ERR_RANGE;
+    }
+    if ((cfg->count == 0u) || (cfg->count > PM_ADC_SCAN_MAX)) {
+        return PM_ERR_PARAM;
+    }
+    if (s_scan_open[cfg->hw_id] != 0u) {
+        return PM_ERR_BUSY;
+    }
+
+    s_scan_open[cfg->hw_id]  = 1u;
+    s_scan_count             = cfg->count;
+    s_scan_owner[cfg->hw_id] = s;
+    return PM_OK;
+}
+
+static void mock_adc_scan_close(void *ctx, pm_adc_scan_t *s)
+{
+    (void)ctx;
+
+    if ((s != NULL) && (s->hw_id < MOCK_ADC_SCAN_COUNT)) {
+        s_scan_open[s->hw_id]  = 0u;
+        s_scan_owner[s->hw_id] = NULL;
+    }
+}
+
+static pm_err_t mock_adc_scan_start(void *ctx, pm_adc_scan_t *s)
+{
+    (void)ctx;
+
+    if ((s == NULL) || (s->hw_id >= MOCK_ADC_SCAN_COUNT)) {
+        return PM_ERR_RANGE;
+    }
+    if (s_scan_fail != 0u) {
+        pm_adc_scan_hw_error(s, 0x0040u);
+    } else if (s_scan_auto != 0u) {
+        pm_adc_scan_hw_done(s, s_scan_values, s_scan_count);
+    }
+    return PM_OK;
+}
+
+static pm_err_t mock_adc_scan_abort(void *ctx, pm_adc_scan_t *s)
+{
+    (void)ctx;
+    (void)s;
+    return PM_OK;
+}
+
+static const pm_adc_scan_ops_t s_adc_scan_ops = {
+    .open  = mock_adc_scan_open,
+    .close = mock_adc_scan_close,
+    .start = mock_adc_scan_start,
+    .abort = mock_adc_scan_abort,
+};
+
+#endif /* PM_ENABLE_ADC_SCAN */
+
 #if defined(PM_ENABLE_TONE)
 /* Declared early: the PWM section below consults it for the shared-pin rule.
  * The mock is not the board; this flag exists only to exercise that rule. */
@@ -924,6 +1004,11 @@ static const pm_port_t s_port = {
     .adc_ctx        = NULL,
     .adc_count      = (uint8_t)MOCK_ADC_COUNT,
 #endif
+#if defined(PM_ENABLE_ADC_SCAN)
+    .adc_scan       = &s_adc_scan_ops,
+    .adc_scan_ctx   = NULL,
+    .adc_scan_count = (uint8_t)MOCK_ADC_SCAN_COUNT,
+#endif
 #if defined(PM_ENABLE_PWM)
     .pwm            = &s_pwm_ops,
     .pwm_ctx        = NULL,
@@ -1011,6 +1096,18 @@ void mock_reset(void)
     s_adc_auto  = 0u;
     s_adc_fail  = 0u;
     s_adc_value = 0u;
+#endif
+
+#if defined(PM_ENABLE_ADC_SCAN)
+    memset(s_scan_open, 0, sizeof(s_scan_open));
+    memset(s_scan_owner, 0, sizeof(s_scan_owner));
+    s_scan_auto   = 1u;
+    s_scan_fail   = 0u;
+    s_scan_count  = 2u;
+    s_scan_values[0] = 100u;
+    s_scan_values[1] = 200u;
+    s_scan_values[2] = 300u;
+    s_scan_values[3] = 400u;
 #endif
 
 #if defined(PM_ENABLE_PWM)
@@ -1225,6 +1322,44 @@ void mock_adc_complete(void)
 }
 
 #endif /* PM_ENABLE_ADC */
+
+#if defined(PM_ENABLE_ADC_SCAN)
+int mock_adc_scan_is_open(uint8_t hw_id)
+{
+    return (hw_id < MOCK_ADC_SCAN_COUNT) ? (int)s_scan_open[hw_id] : 0;
+}
+
+void mock_adc_scan_set_values(const uint16_t *values, uint8_t count)
+{
+    uint8_t i;
+
+    if ((values == NULL) || (count > PM_ADC_SCAN_MAX)) {
+        return;
+    }
+    for (i = 0u; i < count; i++) {
+        s_scan_values[i] = values[i];
+    }
+    s_scan_count = count;
+}
+
+void mock_adc_scan_set_auto_complete(int on)
+{
+    s_scan_auto = (on != 0) ? 1u : 0u;
+}
+
+void mock_adc_scan_set_fail(int on)
+{
+    s_scan_fail = (on != 0) ? 1u : 0u;
+}
+
+void mock_adc_scan_complete(void)
+{
+    if (s_scan_owner[0] != NULL) {
+        pm_adc_scan_hw_done(s_scan_owner[0], s_scan_values, s_scan_count);
+    }
+}
+
+#endif /* PM_ENABLE_ADC_SCAN */
 
 #if defined(PM_ENABLE_PWM)
 int mock_pwm_is_open(uint8_t hw_id)

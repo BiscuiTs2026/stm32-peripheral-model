@@ -250,6 +250,30 @@ typedef struct {
     pm_err_t (*abort)(void *ctx, pm_adc_t *a);   /* stop an in-flight sample */
 } pm_adc_ops_t;
 
+/* ------------------------------------------------------------- ADC SCAN */
+
+#define PM_ADC_SCAN_MAX 4u
+
+typedef struct {
+    uint8_t         hw_id;        /* logical ADC instance, board-defined */
+    uint8_t         count;        /* 1..PM_ADC_SCAN_MAX */
+    uint8_t         channels[PM_ADC_SCAN_MAX]; /* logical channels, rank order */
+    pm_adc_sample_t sample_time;
+    uint16_t        vref_mv;      /* 1000..5000, used by pm_adc_scan_to_mv */
+} pm_adc_scan_cfg_t;
+
+typedef struct pm_adc_scan pm_adc_scan_t;
+
+typedef struct {
+    /* open() configures the sequencer and DMA. start() begins one scan;
+     * the backend reports completion through pm_adc_scan_hw_done(). abort()
+     * stops an in-flight scan. */
+    pm_err_t (*open)(void *ctx, pm_adc_scan_t *s, const pm_adc_scan_cfg_t *cfg);
+    void     (*close)(void *ctx, pm_adc_scan_t *s);
+    pm_err_t (*start)(void *ctx, pm_adc_scan_t *s);
+    pm_err_t (*abort)(void *ctx, pm_adc_scan_t *s);
+} pm_adc_scan_ops_t;
+
 /* ------------------------------------------------------------------- PWM */
 
 typedef struct {
@@ -399,6 +423,10 @@ typedef struct {
     const pm_adc_ops_t  *adc;
     void                *adc_ctx;
     uint8_t              adc_count;        /* valid hw_id are [0, count) */
+
+    const pm_adc_scan_ops_t *adc_scan;
+    void                    *adc_scan_ctx;
+    uint8_t                  adc_scan_count; /* valid hw_id are [0, count) */
 
     const pm_pwm_ops_t  *pwm;
     void                *pwm_ctx;

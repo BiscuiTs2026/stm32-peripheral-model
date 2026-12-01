@@ -21,6 +21,9 @@
 #if defined(PM_ENABLE_ADC)
 #include "pm_adc.h"
 #endif
+#if defined(PM_ENABLE_ADC_SCAN)
+#include "pm_adc_scan.h"
+#endif
 #if defined(PM_ENABLE_PWM)
 #include "pm_pwm.h"
 #endif
@@ -1041,6 +1044,79 @@ static void test_adc_error(void)
 }
 
 #endif /* PM_ENABLE_ADC */
+
+#if defined(PM_ENABLE_ADC_SCAN)
+/* -------------------------------------------------------------- adc scan */
+
+static pm_adc_scan_t s_scan;
+
+static void make_scan_cfg(pm_adc_scan_cfg_t *cfg)
+{
+    memset(cfg, 0, sizeof(*cfg));
+    cfg->hw_id       = 0u;
+    cfg->count       = 2u;
+    cfg->channels[0] = 4u;
+    cfg->channels[1] = 5u;
+    cfg->sample_time = PM_ADC_SAMPLE_55CYCLES_5;
+    cfg->vref_mv     = 3300u;
+}
+
+static void test_adc_scan(void)
+{
+    pm_adc_scan_cfg_t cfg;
+    uint16_t out[2];
+    uint16_t values[2] = { 1000u, 2000u };
+
+    mock_reset();
+    memset(&s_scan, 0, sizeof(s_scan));
+    make_scan_cfg(&cfg);
+
+    CHECK(pm_adc_scan_init(&s_scan, &cfg) == PM_OK);
+    CHECK(mock_adc_scan_is_open(0) == 1);
+    CHECK(pm_adc_scan_read(&s_scan, out, 2u) == PM_ERR_AGAIN);
+    CHECK(pm_adc_scan_read(&s_scan, out, 1u) == PM_ERR_PARAM);
+
+    mock_adc_scan_set_values(values, 2u);
+    mock_adc_scan_set_auto_complete(1);
+    CHECK(pm_adc_scan_start(&s_scan) == PM_OK);
+    CHECK(pm_adc_scan_read(&s_scan, out, 2u) == PM_OK);
+    CHECK(out[0] == 1000u);
+    CHECK(out[1] == 2000u);
+    CHECK(pm_adc_scan_to_mv(&s_scan, out[0]) == 806u);
+    CHECK(pm_adc_scan_deinit(&s_scan) == PM_OK);
+    CHECK(mock_adc_scan_is_open(0) == 0);
+
+    /* In-flight scan: a second start is refused until the ISR completes. */
+    mock_reset();
+    memset(&s_scan, 0, sizeof(s_scan));
+    make_scan_cfg(&cfg);
+    CHECK(pm_adc_scan_init(&s_scan, &cfg) == PM_OK);
+    mock_adc_scan_set_auto_complete(0);
+    CHECK(pm_adc_scan_start(&s_scan) == PM_OK);
+    CHECK(pm_adc_scan_start(&s_scan) == PM_ERR_BUSY);
+    CHECK(pm_adc_scan_read(&s_scan, out, 2u) == PM_ERR_AGAIN);
+    mock_adc_scan_complete();
+    CHECK(pm_adc_scan_read(&s_scan, out, 2u) == PM_OK);
+    CHECK(pm_adc_scan_deinit(&s_scan) == PM_OK);
+
+    /* DMA/ADC error path. */
+    mock_reset();
+    memset(&s_scan, 0, sizeof(s_scan));
+    make_scan_cfg(&cfg);
+    CHECK(pm_adc_scan_init(&s_scan, &cfg) == PM_OK);
+    mock_adc_scan_set_fail(1);
+    CHECK(pm_adc_scan_start(&s_scan) == PM_OK);
+    CHECK(pm_adc_scan_read(&s_scan, out, 2u) == PM_ERR_IO);
+    CHECK(pm_adc_scan_deinit(&s_scan) == PM_OK);
+
+    /* Validation. */
+    mock_reset();
+    memset(&s_scan, 0, sizeof(s_scan));
+    make_scan_cfg(&cfg);
+    cfg.count = 0u;
+    CHECK(pm_adc_scan_init(&s_scan, &cfg) == PM_ERR_PARAM);
+}
+#endif /* PM_ENABLE_ADC_SCAN */
 
 #if defined(PM_ENABLE_PWM)
 /* ------------------------------------------------------------------ pwm */
@@ -2198,6 +2274,9 @@ int main(void)
     test_adc_async();
     test_adc_timeout();
     test_adc_error();
+#if defined(PM_ENABLE_ADC_SCAN)
+    test_adc_scan();
+#endif
 #endif
 #if defined(PM_ENABLE_PWM)
     test_pwm_validation();
