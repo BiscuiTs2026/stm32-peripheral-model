@@ -180,6 +180,8 @@ static const pm_gpio_ops_t s_gpio_ops = {
 /* ------------------------------------------------------------------ UART */
 
 #define PM_F1_UART_COUNT 3u
+PM_STATIC_ASSERT(BOARD_UART_COUNT == PM_F1_UART_COUNT,
+                 board_uart_count_must_match_port);
 
 typedef struct {
     USART_TypeDef       *inst;
@@ -208,44 +210,27 @@ static pm_f1_uart_t *uart_from_handle(UART_HandleTypeDef *huart)
     return NULL;
 }
 
-static void uart_gpio_init(uint8_t idx)
+static void uart_gpio_init(const pm_f1_uart_ctx_t *ctx, uint8_t idx)
 {
+    const pm_f1_uart_pins_t *pins = &ctx->pins[idx];
     GPIO_InitTypeDef init;
-    GPIO_TypeDef    *port;
-    uint16_t         tx_pin;
-    uint16_t         rx_pin;
 
-    if (idx == 0u) {                          /* USART1: PA9 TX, PA10 RX */
-        __HAL_RCC_GPIOA_CLK_ENABLE();
-        port   = GPIOA;
-        tx_pin = GPIO_PIN_9;
-        rx_pin = GPIO_PIN_10;
-    } else if (idx == 1u) {                   /* USART2: PA2 TX, PA3 RX */
-        __HAL_RCC_GPIOA_CLK_ENABLE();
-        port   = GPIOA;
-        tx_pin = GPIO_PIN_2;
-        rx_pin = GPIO_PIN_3;
-    } else {                                  /* USART3: PB10 TX, PB11 RX */
-        __HAL_RCC_GPIOB_CLK_ENABLE();
-        port   = GPIOB;
-        tx_pin = GPIO_PIN_10;
-        rx_pin = GPIO_PIN_11;
-    }
+    gpio_clk_enable(pins->tx_port);
+    gpio_clk_enable(pins->rx_port);
 
     /* TX: alternate-function push-pull. */
     init.Speed = GPIO_SPEED_FREQ_HIGH;
     init.Pull  = GPIO_NOPULL;
-    init.Pin   = tx_pin;
+    init.Pin   = pins->tx_pin;
     init.Mode  = GPIO_MODE_AF_PP;
-    HAL_GPIO_Init(port, &init);
+    HAL_GPIO_Init(pins->tx_port, &init);
 
     /* RX: plain input with pull-up. On STM32F1 an AF_PP RX pin keeps the
-     * output driver active, which blocks the peer's TX line (RXNE never
-     * gets set). Confirmed on hardware 2026-11-18. */
+     * output driver active, which blocks the peer's TX line. */
     init.Pull  = GPIO_PULLUP;
-    init.Pin   = rx_pin;
+    init.Pin   = pins->rx_pin;
     init.Mode  = GPIO_MODE_INPUT;
-    HAL_GPIO_Init(port, &init);
+    HAL_GPIO_Init(pins->rx_port, &init);
 }
 
 static void uart_clk_enable(uint8_t idx)
@@ -274,13 +259,13 @@ static pm_err_t f1_uart_open(void *ctx, pm_uart_t *u, const pm_uart_cfg_t *cfg)
     pm_f1_uart_t *h;
     uint8_t idx;
 
-    PM_UNUSED(ctx);
+    const pm_f1_uart_ctx_t *c = (const pm_f1_uart_ctx_t *)ctx;
 
-    if ((u == NULL) || (cfg == NULL)) {
+    if ((u == NULL) || (cfg == NULL) || (c == NULL)) {
         return PM_ERR_NULL;
     }
     idx = cfg->hw_id;
-    if (idx >= PM_F1_UART_COUNT) {
+    if ((idx >= PM_F1_UART_COUNT) || (idx >= c->count)) {
         return PM_ERR_RANGE;
     }
     h = &s_uart[idx];
@@ -289,7 +274,7 @@ static pm_err_t f1_uart_open(void *ctx, pm_uart_t *u, const pm_uart_cfg_t *cfg)
     }
 
     uart_clk_enable(idx);
-    uart_gpio_init(idx);
+    uart_gpio_init(c, idx);
 
     h->huart.Instance          = h->inst;
     h->huart.Init.BaudRate     = cfg->baudrate;
@@ -2719,7 +2704,7 @@ static const pm_port_t s_port = {
     .gpio_ctx       = (void *)&pm_f1_gpio_ctx,
     .gpio_pin_count = (uint16_t)BOARD_GPIO_COUNT,
     .uart           = &s_uart_ops,
-    .uart_ctx       = NULL,
+    .uart_ctx       = (void *)&pm_f1_uart_ctx,
     .uart_count     = (uint8_t)PM_F1_UART_COUNT,
 #if defined(PM_ENABLE_SPI)
     .spi            = &s_spi_ops,

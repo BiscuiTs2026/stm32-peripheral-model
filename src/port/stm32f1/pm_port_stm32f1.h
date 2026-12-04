@@ -23,6 +23,20 @@ typedef struct {
 /* Defined by the board file (platform/<chip>/board_*.c). */
 extern const pm_f1_gpio_ctx_t pm_f1_gpio_ctx;
 
+typedef struct {
+    GPIO_TypeDef *tx_port;
+    uint16_t      tx_pin;
+    GPIO_TypeDef *rx_port;
+    uint16_t      rx_pin;
+} pm_f1_uart_pins_t;
+
+typedef struct {
+    const pm_f1_uart_pins_t *pins;
+    uint8_t                 count;
+} pm_f1_uart_ctx_t;
+
+extern const pm_f1_uart_ctx_t pm_f1_uart_ctx;
+
 /* SPI pin map: SCK/MISO/MOSI are fixed alternate-function pins per instance;
  * the board owns the pin numbers, the port owns the peripheral setup. */
 typedef struct {

@@ -5,12 +5,10 @@
 改代码前先读 [docs/00-contract.md](docs/00-contract.md)，目录与依赖见
 [docs/01-layering.md](docs/01-layering.md)。
 
-## 提交前必须过的三道门禁
-
-三条都过才算完成；任一失败不带病提交。
+## 提交前检查
 
 ```powershell
-# 1. 主机单测（689 项断言，0 失败）
+# 1. 主机单测（804 项断言，0 失败）
 cmake -S tests/host -B build-host
 cmake --build build-host --config Debug
 ctest --test-dir build-host -C Debug --output-on-failure
@@ -22,9 +20,12 @@ cmake --build build-arm
 
 # 3. 四层架构检查（0 ERROR；WARN 允许但不许新增类别）
 python tools/check_layering.py . --roles .arch-roles
+
+# 4. 板级生成物漂移
+python tools/boardgen.py --check
 ```
 
-新增断言后同步 README 与文档里的断言数；体积数字用实测值，不用推算。
+新增断言后同步 README 与文档里的断言数。体积数字以实测为准。修改板级数据时，按 [板级生成流程](docs/03-boardgen.md) 更新生成物和锁文件。
 
 ## 代码约定
 

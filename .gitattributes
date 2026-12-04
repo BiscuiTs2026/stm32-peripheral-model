@@ -10,3 +10,6 @@
 *.png   binary
 *.jpg   binary
 *.pdf   binary
+
+# Keep the supplied implementation plan byte-for-byte.
+docs/PM_AutoConfig_实施方案.md -text whitespace=cr-at-eol,-blank-at-eof

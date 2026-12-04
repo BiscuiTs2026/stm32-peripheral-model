@@ -110,8 +110,8 @@ pm_err_t pm_i2c_init(pm_i2c_t *i, const pm_i2c_cfg_t *cfg);
 /* Aborts an in-flight transfer, then releases the instance. Idempotent. */
 pm_err_t pm_i2c_deinit(pm_i2c_t *i);
 
-/* See the timeout rules above. `addr7` is a 7-bit address (0x70 for AHT20,
- * 0x3C/0x3D class devices, ...). */
+/* See the timeout rules above. `addr7` is a 7-bit address (0x38 for AHT20,
+ * 0x3C/0x3D for CH1116, ...). */
 pm_err_t pm_i2c_write(pm_i2c_t *i, uint8_t addr7, const uint8_t *data,
                       size_t len, size_t *done, uint32_t timeout_ms);
 pm_err_t pm_i2c_read(pm_i2c_t *i, uint8_t addr7, uint8_t *data,

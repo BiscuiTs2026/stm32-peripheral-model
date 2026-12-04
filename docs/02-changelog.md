@@ -3,6 +3,13 @@
 只记录跨版本的结构性变动，以及"事后容易被误判为丢文件"的操作。接口细节以
 [docs/00-contract.md](00-contract.md) 为准。
 
+## 未发布
+
+- 新增板级数据源 `board.json`、生成器与漂移检查。GPIO、UART、SPI、I2C、ADC、PWM、TIM、TONE、TRACK、ENCODER 的逻辑 ID 保持兼容。UART port 读取生成的 TX/RX 表，固件构建采用 C11。
+- 新增 `pm_easy.h` 的静态 UART 声明宏和 `pm_system_poll()`。事件泵在主循环轮转，以显式预算派发各模块既有事件。
+- 提供 CMake 3.20 presets、独立 UART 回显固件和 CubeMX 集成片段。以往标为不提供的 CMake presets 现在纳入对外构建入口，示例通过 `PM_BUILD_EXAMPLES` 显式启用。
+- 根据本板复测修正 I2C 的 7 位地址和调用示例。AHT20 为 0x38，CH1116 为 0x3D。
+
 ## v0.10.0（2026-12-01，未发布）
 
 **新增 ADC 多通道扫描 + DMA 模型**，纯增量 API，未改既有签名。

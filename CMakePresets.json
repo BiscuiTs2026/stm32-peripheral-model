@@ -1,0 +1,41 @@
+{
+  "version": 2,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 20,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "firmware",
+      "displayName": "F103 firmware (arm-none-eabi-gcc)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-arm",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/arm-gcc-toolchain.cmake",
+        "PM_BUILD_DEMO": "ON",
+        "PM_BUILD_EXAMPLES": "OFF"
+      }
+    },
+    {
+      "name": "firmware-examples",
+      "inherits": "firmware",
+      "displayName": "F103 firmware and pm_easy examples",
+      "binaryDir": "${sourceDir}/build-arm-examples",
+      "cacheVariables": {
+        "PM_BUILD_EXAMPLES": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "firmware",
+      "configurePreset": "firmware"
+    },
+    {
+      "name": "firmware-examples",
+      "configurePreset": "firmware-examples"
+    }
+  ]
+}

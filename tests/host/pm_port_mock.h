@@ -6,7 +6,7 @@
 
 #include "pm_port.h"
 
-#define MOCK_GPIO_COUNT 4u
+#define MOCK_GPIO_COUNT 5u
 #define MOCK_UART_COUNT 2u
 #define MOCK_SPI_COUNT  2u
 #define MOCK_I2C_COUNT  2u

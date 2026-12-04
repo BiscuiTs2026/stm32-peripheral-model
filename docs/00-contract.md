@@ -72,7 +72,7 @@ common        任何层都可依赖的纯逻辑（不在上图的主干上，横
 | common | 仅 C 标准库与同层头 | 其余所有层、厂商头、寄存器、HAL |
 
 `board` 行在 `.arch-roles` 中判为 `bsp`：板级引脚/外设资源表（`platform/*/board_*`）属于
-端口层数据，`glue` 只消费、不定义。启动文件、链接脚本、HAL 配置与演示入口仍为 `glue`。
+端口层数据，`glue` 使用这些数据完成启动或入口编排。板级 JSON 和两份生成物归 BSP，生成器属于四层之外的维护工具。启动文件、链接脚本、HAL 配置与演示入口属 `glue`。
 
 ---
 
@@ -367,7 +367,7 @@ init -> (write / read / write_read / poll)* -> deinit
 
 | | 寄存器型 | 命令触发型 |
 | --- | --- | --- |
-| 典型器件 | EEPROM、传感器寄存器、OLED 命令/数据（0x7A） | AHT20（0x70）、单次转换的 ADC、需要"启动→转换→读取"的传感器 |
+| 典型器件 | EEPROM、传感器寄存器、OLED 命令/数据（0x3D） | AHT20（0x38）、单次转换的 ADC、需要"启动→转换→读取"的传感器 |
 | 读时序 | `S + addrW + reg + Sr + addrR + data + P` | 触发和读取是两个独立事务，中间隔着转换时间 `t_conv` |
 | 怎么写 | `pm_i2c_write_read`，写段是寄存器地址 | `pm_i2c_write`（STOP 结束）→ 等待 → `pm_i2c_read` |
 
@@ -388,12 +388,14 @@ init -> (write / read / write_read / poll)* -> deinit
 - 调用方用 OSAL 原语实现等待：`pm_osal_delay_ms(t_conv)` 定长等待，或 `pm_osal_now_ms()` 起循环读状态字节、轮询 busy 位，并设上限超时。
 - 等待策略属于器件知识，不属于总线语义，因此留在应用层。
 
-#### 契约反例（板端实测，AHT20 0x70，I2C1 100 kHz）
+#### 契约反例（板端实测，AHT20，I2C1 100 kHz）
 
-- **错误形态**：`pm_i2c_write_read(&i2c, 0x70, {0xAC,0x33,0x00}, 3, buf, 6, ...)` 连续做两次，
+以下调用使用 7 位地址 0x38。历史记录中的 0x70 是地址左移并加写位后在总线上发送的字节。
+
+- **错误形态**：`pm_i2c_write_read(&i2c, 0x38, {0xAC,0x33,0x00}, 3, buf, 6, ...)` 连续做两次，
   两次都读回 `98 68 A7 F5 A3 11`——与上一次转换结果相同，状态字节 `0x98` 的 bit7 = 1（busy）。
-- **正确形态**：`pm_i2c_write(0x70, {0xAC,0x33,0x00})`（STOP 结束）→ `pm_osal_delay_ms(80)` →
-  `pm_i2c_read(0x70, buf, 6)`，读回 `18 68 A7 F5 A3 11`，换算 40.8 %RH / 20.4 °C，重复测量一致。
+- **正确形态**：`pm_i2c_write(0x38, {0xAC,0x33,0x00})`（STOP 结束）→ `pm_osal_delay_ms(80)` →
+  `pm_i2c_read(0x38, buf, 6)`，读回 `18 68 A7 F5 A3 11`，换算 40.8 %RH / 20.4 °C，重复测量一致。
 - 两组字节只差状态字节的最高位（`0x98` → `0x18`），其余 5 字节相同，说明 repeated START 形态确实读到的是旧值而不是通信错误。
 
 ### 12.4 ISR 到主循环
@@ -430,7 +432,7 @@ init -> (write / read / write_read / poll)* -> deinit
 
 ### 12.6 本板引脚
 
-- `BOARD_I2C_1`：PB6 = SCL，PB7 = SDA，与 OLED（0x7A）、AHT20（0x70）、外部 I2C 排针共用。
+- `BOARD_I2C_1`：PB6 = SCL，PB7 = SDA，与 OLED（0x3D）、AHT20（0x38）、外部 I2C 排针共用。
 - I2C2 不暴露：PB10/PB11 在本板上是 USART3 / BLE 接口。
 - 引脚配置为 AF 开漏 + 内部弱上拉；总线仍需要外部上拉（模块板自带），内部上拉只作兜底。
 
@@ -1036,7 +1038,7 @@ bit1 = B），与模型相反。模型接板端时由**模型侧适配层**把 `
 按键 = **PB15**（EC11 的 SW，HARDWARE.md「旋转编码器」行），无外部上拉，端口必须开内部上拉。
 
 PB15 同时是 SPI2_MOSI 的复用脚：按键与 `BOARD_SPI_2` **互斥**，不是两个身份并存。
-本板没有空闲 SPI 排针（见 board_f103c8.h），因此按键可用；一旦启用 SPI2，PB15 由外设
+本板没有空闲 SPI 排针（见 board.json），因此按键可用；一旦启用 SPI2，PB15 由外设
 驱动，按键既读不到也不能再按（按下等于把 SPI 输出短到地）。
 
 - `EXTI9_5_IRQHandler` 与 `pm_encoder_init()` 必须共用**同一个模块开关**：模块停用/缺席时
@@ -1497,3 +1499,13 @@ pm_err_t pm_servo_pulse_from_angle(const pm_servo_range_t *range,
 - 主机 `test_bkp()`：默认 0、写读回 0xBEEF、索引越界、count 0/11、重复 init 忙、
   deinit 后值保留、未初始化读写 `PM_ERR_STATE`。
 - 板端：**未验证**。真实写入与复位保持需要上板实测。
+
+---
+
+## 27. 板级数据与生成物（PM_AutoConfig）
+
+- BSP 以板级 JSON 为引脚和逻辑 ID 的维护真源。生成物包含公共 ID 枚举和端口消费的静态数据表，并随源码分发。
+- 已发布 ID 按显式数值兼容。匿名保留记录占用 ID 槽位，未知占用须附原因。需要未知引脚的表无法生成。
+- 生成器只做枚举、校验和渲染。HAL 初始化、ISR 和运行期资源仲裁属于现有 port 和模型。生成器发现错误时返回非零。
+- CI 对生成物做逐字节漂移检查，并确认代码通过 BSP 扫描和编译。详见 [板级资源生成](03-boardgen.md)。
+- 公开头 pm_easy.h 通过静态声明、既有初始化 API 和有界轮询简化调用。应用在主循环用事件泵派发回调，各模块原有的事件和错误码契约仍适用。
