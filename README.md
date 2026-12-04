@@ -1,52 +1,67 @@
 # STM32F1 外设通用模型
 
-## 这是什么
-
-一套按"接口契约优先"方式组织的 STM32F1 外设代码：上层只依赖 `include/pm/` 里的公共 API，芯片相关的一切都收敛在 port 层。目标是换板子只改一张引脚表，换芯片只换一个 port 目录，核心逻辑永远能在主机上跑单测。
-
-当前版本 **v0.10.0**（新增 ADC 多通道扫描 + DMA 模型 `pm_adc_scan`，见 changelog；v0.9.0 的 RTC/BKP 与 v0.8.0 的定时器外部占用语义不变），配套 STM32F103C8T6 最小系统板（72 MHz、20 KB RAM、64 KB Flash）。
-已实现 GPIO、UART、SPI（主机全双工，中断 + 可选 DMA）、I2C（主机，中断状态机，支持写读合并；repeated START 仅适用于寄存器型器件）、ADC（单通道单次转换，EOC 中断；另有多通道扫描 + DMA，v0.10.0）、PWM（定时器比较输出）、软件音调（TIM3 中断翻转）、循迹（单路数字量）、正交编码器（AB x4，可选按键输入）、继电器（单路 GPIO，极性必填）、电机（DRV8833 形态，双 PWM 输入，含滑行/刹车两种停止）、舵机（角度↔脉宽映射，独立成模型）、RTC（32 位秒计数器，LSE 32768 分频）与 BKP（10 个 16 位备份寄存器）。
-
-> **使用前必读**：`include/pm/*.h` 里的 `struct pm_xxx` 字段（`magic`、`state` 等）是公开可见的——
-> 对象由调用方静态分配。但**结构体布局不承诺 ABI 稳定**：跨版本不要按字段偏移序列化，
-> 也不要直接改字段。`PM_ERR_BUSY` / `PM_ERR_STATE` 等生命周期校验依赖 `magic`/`state`，
-> 手改字段会让校验失效、行为不可预期。只使用 `pm_*()` 接口。
+这是一套 STM32F1 裸机 C 外设库。应用通过统一的 `pm_*` 接口使用 GPIO、UART、I2C、SPI、ADC、PWM 等外设。仓库附带 Keysking STM32F103C8T6 的板级配置、可烧录示例和主机测试。
 
 ## 快速开始
 
-不需要硬件，也不需要 ARM 工具链：
+第一次打开仓库，可以按手头的条件选一条路径。
 
-```powershell
+- [没有板子，先跑主机测试](#在电脑上跑测试)
+- [有 Keysking 板子，先看串口回显](#在板子上跑-uart-回显)
+- [已有 STM32 工程，直接接入库](#在自己的工程中使用)
+
+在 GitHub 页面按 **Code → Download ZIP** 下载并解压即可。装过 Git，也可以在终端执行下面两条命令。
+
+```sh
 git clone https://github.com/BiscuiTs2026/stm32-peripheral-model.git
 cd stm32-peripheral-model
+```
+
+下面的构建命令都在**仓库根目录**运行，也就是能看到 `CMakeLists.txt` 和 `CMakePresets.json` 的文件夹。Windows 上可以在文件资源管理器打开这个文件夹，在地址栏输入 `powershell` 后按 Enter。
+
+### 在电脑上跑测试
+
+电脑上需要两样工具。[下载 CMake（3.20 或更新）](https://cmake.org/download/)，然后安装本机 C 编译器。Windows 上可以在 Visual Studio Installer 中选择**使用 C++ 的桌面开发**，它也会安装 C 编译器 MSVC。Linux 可使用 GCC。[Microsoft 安装说明](https://learn.microsoft.com/zh-cn/cpp/build/vscpp-step-0-installation)
+
+装好后重新打开终端，运行 `cmake --version` 确认能显示版本，再逐条执行下面的命令。三条命令依次配置项目、编译测试程序、运行测试。全部通过时，最后一条会显示 `100% tests passed`。
+
+```sh
 cmake -S tests/host -B build-host
 cmake --build build-host --config Debug
 ctest --test-dir build-host -C Debug --output-on-failure
 ```
 
-期望输出 `804 checks, 0 failure(s)`，退出码 0。
+### 在板子上跑 UART 回显
 
-最小单测示例（加到 `tests/host/test_main.c`，并在 `main()` 里调用）：
+第一次装工具或接线，从 [UART 回显的新手步骤](examples/01_uart_echo/README.md) 开始。这里也列出装好工具后的简明流程，需要 CMake ≥ 3.20、Ninja、`arm-none-eabi-gcc` 和 ST-Link。
 
-```c
-static void test_ringbuf_minimal(void)
-{
-    uint8_t storage[8];
-    pm_ringbuf_t rb;
-
-    CHECK(pm_rb_init(&rb, storage, 8) == PM_OK);
-    CHECK(pm_rb_free(&rb) == 7);    /* 8 字节缓冲留一格区分空/满 */
-    CHECK(pm_rb_used(&rb) == 0);
-}
+```sh
+cmake --preset firmware-examples
+cmake --build --preset firmware-examples
 ```
 
-`CHECK` 宏自己计数，失败时打印文件名与行号；断言总数变化时同步更新 README 里的断言数（当前 804）。
+1. 用 STM32CubeProgrammer 和 ST-Link 将 `build-arm-examples/examples/01_uart_echo/pm_easy_uart_echo.bin` 烧录到 `0x08000000`，然后复位板子。
+2. 用串口终端打开 Keysking 板载 CH343 对应的 COM 端口，设为 **115200、8 数据位、无校验、1 停止位、无流控**，关闭本地回显。
+3. 发送字符 `A`，收到同一个 `A` 即可确认串口收发。想在此基础上改自己的应用，从 [回显示例的 main.c](examples/01_uart_echo/main.c) 开始。
+
+### 在自己的工程中使用
+
+已有 CMake 固件目标 `app` 时，把本仓放到 `third_party/stm32-peripheral-model`，在定义 `app` 后加入下面两行。应用通过公共头文件使用 `pm_*` 接口，硬件引脚通过板级 ID 指定。
+
+```cmake
+add_subdirectory(third_party/stm32-peripheral-model)
+target_link_libraries(app PRIVATE pm)
+```
+
+启动文件、链接脚本和完整 CMake 例子见 [接进已有工程](#接进已有工程)。使用 CubeMX 时可从 [CubeMX 集成片段](examples/02_cubemx_integrate) 开始。GPIO、UART、I2C 等接口的调用示例见 [用法](#用法)。
 
 ## 能做什么
 
+当前版本 **v0.10.0**（新增 ADC 多通道扫描 + DMA 模型 `pm_adc_scan`，见 changelog；v0.9.0 的 RTC/BKP 与 v0.8.0 的定时器外部占用语义不变），配套 STM32F103C8T6 最小系统板（72 MHz、20 KB RAM、64 KB Flash）。
+
 - 驱动 GPIO、UART、SPI（主机全双工）、I2C（主机，可选错误分类计数）、ADC（单通道单次 / 多通道扫描 + DMA）、
   PWM（定时器比较输出）、软件音调、循迹、正交编码器（可选按键）、继电器、电机（DRV8833）、
-  舵机（角度接口）；
+  舵机（角度接口）、RTC（32 位秒计数器）与 BKP（10 个 16 位备份寄存器）；
 - 定时器是共享资源：模块在 init 时声明 TIM/PSC/ARR/通道，冲突返回 `PM_ERR_CONFLICT`，
   不会静默覆盖别人的时基；端口还会探测"被非模型代码启动/重配"的定时器，遇到即拒绝
   （`PM_ERR_BUSY`，v0.8.0 起；之前误为 `PM_ERR_CONFLICT`，见 `docs/00-contract.md` §20）；
@@ -270,12 +285,10 @@ third_party/            CMSIS 与 ST HAL 子集（BSD-3-Clause，原样分发）
 
 ## 接进已有工程
 
-推荐路径：把本仓 vendored 到 `third_party/stm32-peripheral-model`，然后两行：
-
-```cmake
-add_subdirectory(third_party/stm32-peripheral-model)
-target_link_libraries(app PRIVATE pm)
-```
+> **使用前必读**：`include/pm/*.h` 里的 `struct pm_xxx` 字段（`magic`、`state` 等）是公开可见的——
+> 对象由调用方静态分配。但**结构体布局不承诺 ABI 稳定**：跨版本不要按字段偏移序列化，
+> 也不要直接改字段。`PM_ERR_BUSY` / `PM_ERR_STATE` 等生命周期校验依赖 `magic`/`state`，
+> 手改字段会让校验失效、行为不可预期。只使用 `pm_*()` 接口。
 
 `pm` 是聚合 target，已带齐所有用法要求：
 
@@ -286,9 +299,11 @@ target_link_libraries(app PRIVATE pm)
   `Unknown destination type (ARM/Thumb)`）；
 - `third_party/` 里的 HAL 目标文件（经 `pm_hal` 传递，不必自己逐个列源文件）。
 
-APP 侧只需自备启动文件、链接脚本与 `main()`：
+APP 侧提供启动文件、链接脚本与 `main()`。下例在已配置 ARM 工具链且启用了 C 和 ASM 的工程中使用，启动文件和链接脚本来自本仓。
 
 ```cmake
+add_subdirectory(third_party/stm32-peripheral-model)
+
 add_executable(app
     src/main.c
     third_party/stm32-peripheral-model/platform/stm32f103/startup_stm32f103xb.s
@@ -298,6 +313,7 @@ target_link_libraries(app PRIVATE pm)
 target_link_options(app PRIVATE
     -T${CMAKE_CURRENT_SOURCE_DIR}/third_party/stm32-peripheral-model/platform/stm32f103/stm32f103c8.ld
     --specs=nano.specs
+    --specs=nosys.specs
     -Wl,--gc-sections
 )
 ```
@@ -368,6 +384,22 @@ ctest --test-dir build-host -C Debug --output-on-failure
 
 `ctest` 与直接跑 `build-host/Debug/pm_host_tests.exe` 等价，二者之一即可；
 输出形如 `804 checks, 0 failure(s)`，退出码 0 表示全过。
+
+最小单测示例（加到 `tests/host/test_main.c`，并在 `main()` 里调用）：
+
+```c
+static void test_ringbuf_minimal(void)
+{
+    uint8_t storage[8];
+    pm_ringbuf_t rb;
+
+    CHECK(pm_rb_init(&rb, storage, 8) == PM_OK);
+    CHECK(pm_rb_free(&rb) == 7);    /* 8 字节缓冲留一格区分空/满 */
+    CHECK(pm_rb_used(&rb) == 0);
+}
+```
+
+`CHECK` 宏自己计数，失败时打印文件名与行号；断言总数变化时同步更新 README 里的断言数（当前 804）。
 
 ---
 
