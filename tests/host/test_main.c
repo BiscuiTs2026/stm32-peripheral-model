@@ -1,7 +1,7 @@
-﻿/*
+/*
  * test_main.c - host-side tests for the vendor-free core.
  *
- * The same src/core/*.c files that are compiled into the firmware are
+ * The same C sources in src/core that are compiled into the firmware are
  * compiled here against a mock port and a host OSAL. No hardware involved.
  */
 #include <stdio.h>
@@ -11,6 +11,7 @@
 #include "pm_ringbuf.h"
 #include "pm_event.h"
 #include "pm_gpio.h"
+#include "pm_easy.h"
 #include "pm_uart.h"
 #if defined(PM_ENABLE_SPI)
 #include "pm_spi.h"
@@ -296,6 +297,49 @@ static void test_uart_tx(void)
     CHECK(pm_uart_poll(&s_uart, NULL, on_event, NULL) == true);
     CHECK(s_cb_count == 1);
     CHECK(s_last_evt == PM_EVT_UART_TX_DONE);
+}
+
+PM_UART_DEF(s_easy_uart, 32, 64);
+static unsigned s_pending;
+static unsigned s_uart_events;
+
+static void on_easy_uart(pm_uart_t *uart, const pm_evt_t *event, void *context)
+{
+    CHECK(uart == &s_easy_uart && context == &s_uart_events);
+    CHECK(event->id == PM_EVT_UART_RX_DATA);
+    ++s_uart_events;
+}
+
+static bool busy_source(void)
+{
+    if (s_pending == 0u) {
+        return false;
+    }
+    --s_pending;
+    return true;
+}
+
+PM_UART_SERVICE_DEF(s_easy_uart, on_easy_uart, &s_uart_events)
+PM_SYSTEM_DEFINE(busy_source, PM_SERVICE(s_easy_uart));
+
+static void test_pm_easy(void)
+{
+    unsigned dispatched = 0u;
+    size_t received = 0u;
+    uint8_t byte = 0u;
+
+    mock_reset();
+    CHECK(PM_UART_INIT(s_easy_uart, 1u, 115200u) == PM_OK);
+    pm_uart_hw_rx_byte(&s_easy_uart, 'X');
+    s_pending = PM_EVTQ_DEPTH + 3u;
+
+    CHECK(pm_system_poll(1u, &dispatched) && dispatched == 1u && s_uart_events == 0u);
+    CHECK(pm_system_poll(1u, &dispatched) && dispatched == 1u && s_uart_events == 1u);
+    CHECK(pm_uart_read(&s_easy_uart, &byte, 1u, &received) == PM_OK && received == 1u && byte == 'X');
+    CHECK(pm_system_poll(0u, &dispatched) && dispatched == PM_EVTQ_DEPTH && s_pending == 2u);
+    CHECK(!pm_system_poll(0u, &dispatched) && dispatched == 2u && s_pending == 0u);
+    CHECK(!pm_system_poll(0u, NULL));
+    CHECK(pm_uart_deinit(&s_easy_uart) == PM_OK);
 }
 
 static void test_uart_rx(void)
@@ -588,7 +632,7 @@ static pm_i2c_t s_i2c;
 static uint8_t  s_i2c_wr[16];
 static uint8_t  s_i2c_rd[16];
 
-#define I2C_TEST_ADDR 0x70u   /* AHT20 */
+#define I2C_TEST_ADDR 0x38u   /* AHT20, 7-bit */
 
 static void make_i2c_cfg(pm_i2c_cfg_t *cfg)
 {
@@ -2253,6 +2297,7 @@ int main(void)
     test_uart_validation();
     test_uart_tx();
     test_uart_rx();
+    test_pm_easy();
     test_uart_timeout();
 #if defined(PM_ENABLE_SPI)
     test_spi_validation();

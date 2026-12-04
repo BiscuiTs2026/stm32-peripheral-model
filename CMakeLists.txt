@@ -8,7 +8,7 @@ else()
     set(PM_TOP_LEVEL OFF)
 endif()
 
-set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
@@ -202,3 +202,9 @@ add_custom_command(TARGET pm_f103_demo POST_BUILD
     COMMENT "Generating .bin/.hex and reporting size"
 )
 endif() # PM_BUILD_DEMO
+
+option(PM_BUILD_EXAMPLES "Build pm_easy examples" OFF)
+if(PM_BUILD_EXAMPLES)
+    add_subdirectory(examples/01_uart_echo)
+    add_subdirectory(examples/02_cubemx_integrate)
+endif()

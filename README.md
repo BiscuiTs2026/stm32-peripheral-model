@@ -24,7 +24,7 @@ cmake --build build-host --config Debug
 ctest --test-dir build-host -C Debug --output-on-failure
 ```
 
-期望输出 `772 checks, 0 failure(s)`（2026-12-01 复跑，MSVC 19.51，C11，Debug），退出码 0。
+期望输出 `804 checks, 0 failure(s)`，退出码 0。
 
 最小单测示例（加到 `tests/host/test_main.c`，并在 `main()` 里调用）：
 
@@ -40,7 +40,7 @@ static void test_ringbuf_minimal(void)
 }
 ```
 
-`CHECK` 宏自己计数，失败时打印文件名与行号；断言总数变化时同步更新 README 里的断言数（当前 794）。
+`CHECK` 宏自己计数，失败时打印文件名与行号；断言总数变化时同步更新 README 里的断言数（当前 804）。
 
 ## 能做什么
 
@@ -53,7 +53,7 @@ static void test_ringbuf_minimal(void)
   谁占着可用 `pm_timer_claim_at()` 按 `owner_id` 查；
 - 异步接口统一走事件队列：ISR 只投递事件，用户回调只在 `pm_*_poll()` 的主循环上下文执行；
 - 静态分配、无 `malloc`；错误码为 `pm_err_t` 负值；超时语义统一（0 = 立即返回 `PM_ERR_AGAIN`，>0 = 有界等待）；
-- 换板子只改 `platform/stm32f103/board_f103c8.c` 的引脚表，换芯片只换一个 port 目录；
+- 调整同款 MCU 的板级引脚时，修改 `platform/stm32f103/board.json` 并重生成板级表；
 - 核心逻辑可在 PC 上用内存 mock 后端跑主机单测，不需要硬件和 ARM 工具链。
 
 ## 不能做什么
@@ -63,7 +63,7 @@ static void test_ringbuf_minimal(void)
 | 外设 | 尚未验证的部分 |
 | --- | --- |
 | SPI | 未接从机；只验证了主机初始化、中断/DMA 收发路径与主机 mock |
-| I2C | 已用板载 AHT20（0x70）验证读时序；OLED（0x7A）未验证 |
+| I2C | 已用板载 AHT20（7 位地址 0x38）验证读时序；OLED（0x3D）已确认总线应答，显示功能待验证 |
 | ADC | 单通道单次：未接真实信号源，只验证了转换流程与主机 mock。扫描 + DMA（v0.10.0）只有主机 mock，本仓未提供 F1 端口实现，上板未验证 |
 | PWM | 配置与占空比换算已由板端固件上板验证（「已集成案例」）；舵机负载已于 2026-11-20 晚人工验收通过（板端 §140：五档脉宽 0°→500us…180°→2500us 与 `servo_pulse_from_deg()` 逐条吻合）；机械角度精度/带载表现未仪器测量 |
 | 软件音调 | 未上板；主机 mock 覆盖生命周期与参数校验，声学效果未验证 |
@@ -80,7 +80,7 @@ static void test_ringbuf_minimal(void)
 外加 PWM 通道、电机、舵机、编码器、继电器、循迹、超声——它们由真实固件集成后上板，但各自验到
 哪一步差别很大，见「已集成案例」的分级表。
 
-此外当前不提供：DMA 通用抽象、Flash、看门狗、FreeRTOS 集成、CMake presets；
+此外当前不提供 DMA 通用抽象、Flash、看门狗与 FreeRTOS 集成。仓库提供两套 CMake presets（CMake ≥ 3.20）。
 RTC 只提供 32 位秒计数器与日历换算，不提供闹钟、唤醒与亚秒读回；
 同一硬件定时器的通道共享周期，不同频率同时使用会返回 `PM_ERR_BUSY`，跨模块抢同一颗
 定时器返回 `PM_ERR_CONFLICT`。
@@ -95,17 +95,17 @@ RTC 只提供 32 位秒计数器与日历换算，不提供闹钟、唤醒与亚
 | ARM 交叉编译 | 通过 | `arm-none-eabi-gcc 14.3.1`，无项目代码警告 |
 | 链接 | 通过 | Flash 28540 B / 64 KB（43.55%），RAM 3376 B / 20 KB（16.48%） |
 | 产物 | 已生成 | `pm_f103_demo`（ELF）/ `.bin`（28540 B）/ `.hex` / `.map` |
-| 主机单测 | 通过 | 772 项断言，0 失败（MSVC 19.51，C11；2026-12-01 复跑） |
+| 主机单测 | 通过 | 804 项断言，0 失败（Windows，GCC 16.2，C11） |
 | 动态分配 | 不存在 | `nm` 中无 `malloc` / `free` / `_sbrk` |
 | 向量表 | 正确 | 首字 `0x20005000`（20 KB RAM 顶），Reset_Handler `0x08000229`（Thumb） |
-| **上板运行** | **部分验证** | 时钟与 UART 收发已在真实板卡上验证；I2C 已用板载 AHT20（0x70）验证触发/读取时序；PWM 通道、电机、舵机、编码器、继电器、循迹、超声已由板端固件集成并上板，验证深度逐条不同（「已集成案例」）；SPI、ADC、软件音调未接真实器件/负载 |
+| **上板运行** | **部分验证** | 时钟与 UART 收发已在真实板卡上验证；I2C 已用板载 AHT20（7 位地址 0x38）验证触发/读取时序；PWM 通道、电机、舵机、编码器、继电器、循迹、超声已由板端固件集成并上板，验证深度逐条不同（「已集成案例」）；SPI、ADC、软件音调未接真实器件/负载 |
 
 未做上板验证的部分不写成"可用"。
 
-**I2C 器件事实**（针对本板）：本板 I2C1 上的 OLED（0x7A，驱动芯片 CH1116）与 AHT20
-温湿度传感器（0x70）都是**板载器件**，不是外部模块；另有一个 I2C 排针与两者共用 PB6/PB7。
+**I2C 器件事实**（针对本板）：本板 I2C1 上的 OLED（0x3D，驱动芯片 CH1116）与 AHT20
+温湿度传感器（7 位地址 0x38）都是**板载器件**，不是外部模块；另有一个 I2C 排针与两者共用 PB6/PB7。
 因此 I2C 可以直接用板载器件验证。AHT20 已用于验证"命令触发型器件"的时序
-（触发写 + STOP → 等待 → 读，见 `docs/00-contract.md` §12.3）；OLED 尚未验证。
+（触发写 + STOP → 等待 → 读，见 `docs/00-contract.md` §12.3）；OLED 已确认总线应答，显示功能待验证。
 
 ### Flash/RAM 增量
 
@@ -252,12 +252,16 @@ claim；内部不兼容占用、表外已启动、CEN、remap 四条分支也都
 docs/00-contract.md     接口契约（规范，先读这个）
 docs/01-layering.md     目录、依赖、时序、移植
 docs/02-changelog.md    结构性变更记录与文件移动留痕
+docs/03-boardgen.md     板级生成与校验
 include/pm/             公共头，无厂商类型
+include/pm/pm_easy.h    静态 UART 声明与事件泵
 src/core/               与硬件无关的模型（可在主机编译）
 src/common/             与硬件无关的纯逻辑（时基数学、定时器仲裁、日历换算），任何层可依赖
 src/osal/               Cortex-M3 的时基与临界区
 src/port/stm32f1/       HAL 后端、UART/SPI/I2C/ADC/PWM/tone/track/encoder ISR、pm_port_get()
-platform/stm32f103/     板级引脚表、启动文件、链接脚本、HAL 配置
+platform/stm32f103/     board.json、生成的板级表、启动文件、链接脚本、HAL 配置
+examples/               UART 回显固件与 CubeMX 集成片段
+CMakePresets.json       固件和示例构建 presets
 tests/host/             内存 mock 后端 + 主机单测
 third_party/            CMSIS 与 ST HAL 子集（BSD-3-Clause，原样分发）
 ```
@@ -310,8 +314,7 @@ APP 侧只 include 公共头与板级表：
 OSAL 在 `src/osal/pm_osal_port_cm3.c`（Cortex-M3）。只有在自写后端时才需要照
 `include/pm/pm_port.h` 与 `docs/00-contract.md` §9 的 `pm_osal_*` 契约实现一份。
 
-- 换板子只改 `platform/stm32f103/board_f103c8.c` 的引脚表，其余不动
-  （[01-layering.md §9](docs/01-layering.md)）；
+- 同款 MCU 换板时，在 `platform/stm32f103/board.json` 更新引脚并运行板级生成器。见 [移植说明](docs/01-layering.md)。
 - 换芯片新写 `src/port/<chip>/` 与一份 OSAL，`src/core` 与 `include/pm` 不动（§10）；
 - 只做主机测试时不需要 HAL：照 `tests/host/CMakeLists.txt`，用 `pm_port_mock.c` +
   `pm_osal_host.c` 顶替后端。
@@ -320,7 +323,17 @@ OSAL 在 `src/osal/pm_osal_port_cm3.c`（Cortex-M3）。只有在自写后端时
 
 ## 构建
 
-工具链：`arm-none-eabi-gcc` 14.x、CMake ≥ 3.20、Ninja。
+工具链：`arm-none-eabi-gcc` 14.x、CMake ≥ 3.20、Ninja。工具链在 PATH 中时可直接运行。
+
+```sh
+cmake --preset firmware
+cmake --build --preset firmware
+```
+
+使用 `firmware-examples` preset 可同时构建 [UART 回显](examples/01_uart_echo) 和
+[CubeMX 集成片段](examples/02_cubemx_integrate)。手动配置时可用 `-DPM_BUILD_EXAMPLES=ON`
+启用示例，其默认值为 OFF。用 `pm_easy.h` 声明静态 UART 对象和缓冲，再由主循环的
+`pm_system_poll()` 派发事件。UART RX 数据由回调显式读取。
 
 `cmake/arm-gcc-toolchain.cmake` 按以下优先级解析工具链：
 
@@ -344,7 +357,8 @@ cmake --build build-arm
 
 ## 主机单测
 
-不需要任何硬件，也不需要 ARM 工具链：
+在 `tests/host` 目录可运行 `cmake --preset host`、`cmake --build --preset host` 和
+`ctest --preset host`。主机单测使用本机 C 编译器，也可以从仓库根目录手动运行。
 
 ```powershell
 cmake -S tests/host -B build-host
@@ -353,7 +367,7 @@ ctest --test-dir build-host -C Debug --output-on-failure
 ```
 
 `ctest` 与直接跑 `build-host/Debug/pm_host_tests.exe` 等价，二者之一即可；
-输出形如 `772 checks, 0 failure(s)`，退出码 0 表示全过。
+输出形如 `804 checks, 0 failure(s)`，退出码 0 表示全过。
 
 ---
 
@@ -451,20 +465,26 @@ if (rc == PM_OK) {
 
 ```c
 static pm_i2c_t s_i2c;
-static uint8_t  s_reg = 0x71;      /* AHT20 状态寄存器 */
-static uint8_t  s_buf[6];
+static const uint8_t s_trigger[] = {0xAC, 0x33, 0x00};
+static uint8_t s_buf[6];
 
 static const pm_i2c_cfg_t i2c_cfg = {
     .hw_id    = BOARD_I2C_1,       /* PB6 SCL / PB7 SDA */
     .clock_hz = 100000,
 };
 
-(void)pm_i2c_init(&s_i2c, &i2c_cfg);
-
+/* 传感器上电且校准就绪后，触发一次测量。 */
 size_t done;
-pm_err_t rc = pm_i2c_write_read(&s_i2c, 0x70, &s_reg, 1, s_buf, 6, &done, 50);
+pm_err_t rc = pm_i2c_init(&s_i2c, &i2c_cfg);
 if (rc == PM_OK) {
-    /* done == 7；写段 1 字节 + 读段 6 字节，中间是 repeated START */
+    rc = pm_i2c_write(&s_i2c, 0x38, s_trigger, sizeof(s_trigger), &done, 100u);
+}
+if (rc == PM_OK) {
+    pm_osal_delay_ms(80u);
+    rc = pm_i2c_read(&s_i2c, 0x38, s_buf, sizeof(s_buf), &done, 100u);
+}
+if (rc == PM_OK && (s_buf[0] & 0x80u) == 0u) {
+    /* done == 6，测量已完成。 */
 }
 
 pm_evt_t evt;
@@ -724,14 +744,15 @@ APP → components → OSAL → BSP(本仓库的 pm_* 契约) → 芯片后端 �
 `tools/CHECKER.lock`（版本、来源仓、来源提交、上游 blob、同步日期、本地补丁）；本仓除
 文件头 `source-commit` 与 `SOURCE_COMMIT` 常量外不改脚本，**不修改判定规则**。
 
-本地运行（与 CI 门禁等价，两条都要过）：
+本地复现 CI 的漂移检查和分层检查。板级维护流程见 [板级资源生成](docs/03-boardgen.md)。
 
 ```bash
+python3 tools/boardgen.py --check
 python3 tools/check_layering.py --version --lock tools/CHECKER.lock
 python3 tools/check_layering.py . --roles .arch-roles
 ```
 
-第一条比对文件头与锁文件，任一不一致退出 `1`。扫描命令的退出码：
+第二条比对分层检查器的文件头与锁文件，任一不一致时退出 `1`。分层扫描的退出码如下。
 - 退出码 `0` = ERROR 数为 0；`1` = 存在 ERROR（或工程完全没有分层信息）；`2` = 用法/路径错误。
 - **ERROR** 是要修的问题：越层调用、未获准的反向依赖、跨模块全局变量、ISR 内阻塞调用、
   链接脚本固定段冲突等。
@@ -823,10 +844,10 @@ CI 的固件工具链钉在 14.3.rel1，与本地 `gnu-tools-for-stm32 14.3.1+st
 - 本板 SPI 硬件 NSS 引脚（PA4 / PB12）已被 NTC、KEY1 占用，`PM_SPI_NSS_HARD` 会返回 `PM_ERR_PARAM`，只能用 GPIO 软件片选；
 - I2C 只做主机、7 位地址、无 DMA；超时只复位外设，不做 SCL 脉冲总线恢复；
   错误分类（AF/BERR/超时等）是可选功能、默认关闭，关闭时一律 `PM_ERR_IO`；
-  AHT20（0x70）已验证命令触发型时序，板载 OLED（0x7A）未验证；
+  AHT20（7 位地址 0x38）已验证命令触发型时序，板载 OLED（0x3D）已确认总线应答，显示功能待验证；
 - UART 目前是逐字节中断，尚未提供 DMA + 空闲中断的接收路径；
 - port 注册表无条件引用已实现外设的 ops：不用 SPI/I2C 也会链接对应驱动，后续可按需裁剪；
-- 尚未接入 CMake presets（CI 已接入，见「四层架构检查与 CI」）；
+- 根目录提供 `firmware` / `firmware-examples` presets，主机测试在 `tests/host` 提供 `host` preset。
 - 对象结构体布局不承诺 ABI 稳定。
 
 ## 第三方代码

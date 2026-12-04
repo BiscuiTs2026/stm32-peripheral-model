@@ -13,6 +13,7 @@ endif()
 set(PM_TEST_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 set(PM_TEST_SOURCES
     test_main.c
+    test_board_ids.c
     pm_osal_host.c
     pm_port_mock.c
     ../../src/core/pm_err.c
@@ -43,6 +44,7 @@ endif()
 target_include_directories(pm_host_tests PRIVATE
     ../../include/pm
     ../../include
+    ../../platform/stm32f103
 )
 
 if(MSVC)

@@ -16,6 +16,7 @@ work/
 │   ├── pm_port.h                 后端 ops 与注册表（唯一接缝）
 │   ├── pm_gpio.h                 GPIO 模型 API
 │   ├── pm_uart.h                 UART 模型 API
+│   ├── pm_easy.h                 静态 UART 声明与事件泵
 │   ├── pm_spi.h                  SPI 主机模型 API
 │   ├── pm_i2c.h                  I2C 主机模型 API
 │   ├── pm_adc.h                  ADC 单通道单次转换 API
@@ -57,19 +58,25 @@ work/
 │   └── app/
 │       └── main.c                示例：LED 闪烁 + 串口回显 + 心跳
 ├── platform/stm32f103/           板级与芯片级文件
-│   ├── board_f103c8.h/.c         逻辑引脚表、UART/SPI/I2C/ADC/PWM 编号
+│   ├── board.json                板级事实
+│   ├── board_f103c8.h            板级公开头
+│   ├── board_f103c8_ids.h        生成的 ID 枚举
+│   ├── board_f103c8.c            生成的引脚表
 │   ├── pm_platform.h/.c          平台启动与 SysTick
 │   ├── stm32f1xx_hal_conf.h      HAL 模块开关
 │   ├── stm32f103c8.ld            自行编写的链接脚本（64K/20K）
 │   └── startup_stm32f103xb.s     启动文件（来自 CMSIS 设备包）
 ├── tests/host/                   主机测试
-│   ├── test_main.c               689 项断言
+│   ├── test_main.c               主机端运行断言
+│   ├── test_board_ids.c          板级 ID 编译期断言
 │   ├── pm_port_mock.c            内存后端（GPIO/UART/SPI/I2C/ADC/PWM）
 │   ├── pm_osal_host.c            可控时间
 │   └── CMakeLists.txt            独立构建（MSVC/GCC 均可）
 ├── third_party/
 │   ├── cmsis/                    CMSIS Core + STM32F1 设备头
 │   └── stm32f1xx_hal/            ST HAL 子集（仅编译用到的模块）
+├── tools/boardgen.py             板级数据维护工具
+├── examples/                     UART 回显与 CubeMX 集成片段
 ├── cmake/arm-gcc-toolchain.cmake
 ├── CMakeLists.txt                ARM 固件构建
 └── README.md
@@ -84,7 +91,8 @@ work/
 | `src/common/` | 任何层可复用的纯逻辑（时基数学、定时器仲裁） | 寄存器、HAL、组件状态 |
 | `src/osal/` | 时间与临界区 | 业务时间语义 |
 | `src/port/stm32f1/` | 把 ops 映射到 HAL；ISR 搬运 | 协议解析、业务判断 |
-| `platform/` | 板级引脚表、时钟启动、链接脚本、启动文件 | 外设行为 |
+| `platform/` | 板级数据与生成的 BSP 表、时钟启动、链接脚本、启动文件 | 外设行为 |
+| `tools/` | 四层之外的维护工具和校验脚本 | 固件运行与消费者构建 |
 | `tests/host/` | 证明 core 可脱离硬件运行 | 替代上板验证 |
 | `third_party/` | 原样随仓库分发的依赖 | 修改厂商代码 |
 
@@ -160,7 +168,7 @@ SPI DMA 完成回调 → 同一个 `HAL_SPI_TxRxCpltCallback`，第 5 步起完�
 
 ## 6. 一次 I2C 寄存器读的完整时序（中断状态机）
 
-`pm_i2c_write_read(&i, 0x70, &reg, 1, buf, 6, &done, 50)`：
+`pm_i2c_write_read(&i, 0x50, &reg, 1, buf, 6, &done, 50)`（以寄存器型器件为例）：
 
 1. `pm_core`：校验 state、地址、长度与 `active`；临界区内置 `active = 1`，清 `last_done/last_error`；
 2. port：`HAL_I2C_Master_Seq_Transmit_IT(..., I2C_FIRST_FRAME)` 启动写阶段；
@@ -218,24 +226,17 @@ SPI DMA 完成回调 → 同一个 `HAL_SPI_TxRxCpltCallback`，第 5 步起完�
 
 ## 9. 移植到另一块 STM32F1 板
 
-只需改 `platform/stm32f103/board_f103c8.c` 与 `.h`：
-
-1. 在 `board_*.h` 里定义逻辑引脚枚举与 UART/SPI/I2C/ADC/PWM 编号；
-2. 在 `board_*.c` 里填写 id → `(GPIOx, GPIO_PIN_n)` 的映射表；SPI 的 SCK/MISO/MOSI、I2C 的 SCL/SDA、
-   ADC 的 `(port, pin, ADC_Channel)` 与 PWM 的 `(port, pin, TIMx, TIM_CHANNEL_n, timer_index)` 也在这张表里；
-3. 若使用不同的串口引脚，修改 `src/port/stm32f1/pm_port_stm32f1.c` 的 `uart_gpio_init()`；
-4. PWM 的 `timer_index` 用 `board_timer_id_t`（取值即定时器号：2 = TIM2、3 = TIM3、4 = TIM4）；
-   port 内 `s_pwm_timer[]` 是稠密数组，按 `timer_index - PM_F1_TIMER_FIRST` 索引；
-5. 改链接脚本里的 Flash/RAM 大小（`stm32f103c8.ld`）。
-
-上层 `main.c` 与 `pm_core` 不需要改。
+1. 在 `platform/stm32f103/board.json` 更新各外设的逻辑 ID 和引脚映射。UART 的 TX/RX
+   也从生成表读取。使用 STM32F1 的默认复用引脚映射，实例和 IRQ 配置由 port 管理。
+2. 按 [板级资源生成](03-boardgen.md) 运行报告、重生成和检查，再构建测试。
+3. 目标 Flash 或 RAM 容量变化时，更新 `stm32f103c8.ld`，并同步板级容量元数据。
 
 本板的 SPI 引脚与板载器件复用（SPI1 与电位器/RGB，SPI2 与 KEY2/循迹/编码器按键），
-`board_f103c8.h` 已注明；真正接 SPI 从机前必须先腾出对应引脚。
+板级报告会标出这些共享关系。真正接 SPI 从机前必须先腾出对应引脚。
 SPI 引脚方向：SCK/MOSI 为 `AF_PP`，MISO 在主机模式下必须让出线路，配为
 `GPIO_MODE_INPUT` + 上拉（RM0008 允许浮空或上拉；配成 `AF_PP` 会顶住从机输出）。
-I2C 只暴露 I2C1（PB6/PB7），板上挂 OLED（0x7A）与 AHT20（0x70）两个**板载器件**，
-外部 I2C 排针与它们共用总线；I2C2 的 PB10/PB11 是 USART3/BLE。
+I2C 只暴露 I2C1（PB6/PB7），板上挂 OLED（0x3D）与 AHT20（0x38）两个板载器件，地址均为 7 位。
+外部 I2C 排针与它们共用总线。PB10/PB11 用于 USART3/BLE。
 
 ## 10. 移植到另一种芯片
 

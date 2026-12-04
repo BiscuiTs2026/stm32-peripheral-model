@@ -1,0 +1,583 @@
+{
+  "schema": "pm-board/1",
+  "x_baseline_commit": "24839b97915029cd28f5788ce5a54e65da37f8bc",
+  "board": {
+    "id": "f103c8",
+    "display_name": "KEYSKING STM32F103C8T6",
+    "mcu": "STM32F103C8T6",
+    "package": "LQFP48",
+    "clock_hz": 72000000,
+    "flash_bytes": 65536,
+    "ram_bytes": 20480
+  },
+  "generator": {
+    "id_header": "board_f103c8_ids.h",
+    "pin_source": "board_f103c8.c",
+    "header_guard": "BOARD_F103C8_IDS_H",
+    "prefix": "BOARD_"
+  },
+  "families": {
+    "gpio": {
+      "kind": "gpio",
+      "enum_type": "board_gpio_id_t",
+      "enum_prefix": "BOARD_GPIO_",
+      "count_symbol": "BOARD_GPIO_COUNT",
+      "id_range": [0, 255],
+      "mock_bound": {
+        "file": "tests/host/pm_port_mock.h",
+        "macro": "MOCK_GPIO_COUNT",
+        "counts": "pin_id"
+      },
+      "entries": [
+        {
+          "id": 0,
+          "name": "BOARD_GPIO_LED_BLUE",
+          "kind": "gpio",
+          "peripheral": null,
+          "pins": [
+            { "role": "gpio", "port": "A", "pin": 6, "af": null, "external_pull": "unknown", "internal_pull_required": false }
+          ],
+          "reserved": false,
+          "reason": null,
+          "notes": "PA6，蓝色 LED"
+        },
+        {
+          "id": 1,
+          "name": "BOARD_GPIO_LED_GREEN",
+          "kind": "gpio",
+          "peripheral": null,
+          "pins": [
+            { "role": "gpio", "port": "A", "pin": 7, "af": null, "external_pull": "unknown", "internal_pull_required": false }
+          ],
+          "reserved": false,
+          "reason": null,
+          "notes": "PA7，绿色 LED"
+        },
+        {
+          "id": 2,
+          "name": "BOARD_GPIO_LED_RED",
+          "kind": "gpio",
+          "peripheral": null,
+          "pins": [
+            { "role": "gpio", "port": "B", "pin": 0, "af": null, "external_pull": "unknown", "internal_pull_required": false }
+          ],
+          "reserved": false,
+          "reason": null,
+          "notes": "PB0，红色 LED"
+        },
+        {
+          "id": 3,
+          "name": "BOARD_GPIO_KEY1",
+          "kind": "gpio",
+          "peripheral": null,
+          "pins": [
+            {
+              "role": "gpio",
+              "port": "B",
+              "pin": 12,
+              "af": null,
+              "external_pull": "up",
+              "internal_pull_required": false
+            }
+          ],
+          "reserved": false,
+          "reason": null,
+          "notes": "PB12，外部 10k 上拉（board_f103c8.h:15）"
+        },
+        {
+          "id": 4,
+          "name": "BOARD_GPIO_KEY2",
+          "kind": "gpio",
+          "peripheral": null,
+          "pins": [
+            {
+              "role": "gpio",
+              "port": "B",
+              "pin": 13,
+              "af": null,
+              "external_pull": "none",
+              "internal_pull_required": false
+            }
+          ],
+          "reserved": false,
+          "reason": null,
+          "notes": "PB13，无外部上拉（board_f103c8.h:16）"
+        }
+      ]
+    },
+    "uart": {
+      "kind": "uart",
+      "enum_type": "board_uart_id_t",
+      "enum_prefix": "BOARD_UART_",
+      "count_symbol": "BOARD_UART_COUNT",
+      "id_range": [0, 255],
+      "mock_bound": {
+        "file": "tests/host/pm_port_mock.h",
+        "macro": "MOCK_UART_COUNT",
+        "counts": "hw_id"
+      },
+      "entries": [
+        {
+          "id": 0,
+          "name": null,
+          "kind": "uart",
+          "peripheral": { "instance": "USART1" },
+          "pins": [
+            {
+              "role": "uart_tx",
+              "port": "A",
+              "pin": 9,
+              "af": "USART1_TX"
+            },
+            {
+              "role": "uart_rx",
+              "port": "A",
+              "pin": 10,
+              "af": "USART1_RX",
+              "external_pull": "unknown",
+              "internal_pull_required": true
+            }
+          ],
+          "usage": null,
+          "reserved": true,
+          "reason": "USART1=0 在现有枚举中留空；保持 BOARD_UART_DEBUG=1 不变，不重编号",
+          "notes": "引脚来自 uart_gpio_init() 的 USART1 分支（pm_port_stm32f1.c:218–222）"
+        },
+        {
+          "id": 1,
+          "name": "BOARD_UART_DEBUG",
+          "kind": "uart",
+          "peripheral": { "instance": "USART2" },
+          "pins": [
+            {
+              "role": "uart_tx",
+              "port": "A",
+              "pin": 2,
+              "af": "USART2_TX"
+            },
+            {
+              "role": "uart_rx",
+              "port": "A",
+              "pin": 3,
+              "af": "USART2_RX",
+              "external_pull": "unknown",
+              "internal_pull_required": true
+            }
+          ],
+          "usage": "debug",
+          "reserved": false,
+          "reason": null,
+          "notes": "板载 CH343P（board_f103c8.h:22）"
+        },
+        {
+          "id": 2,
+          "name": null,
+          "kind": "uart",
+          "peripheral": { "instance": "USART3" },
+          "pins": [
+            {
+              "role": "uart_tx",
+              "port": "B",
+              "pin": 10,
+              "af": "USART3_TX"
+            },
+            {
+              "role": "uart_rx",
+              "port": "B",
+              "pin": 11,
+              "af": "USART3_RX",
+              "external_pull": "unknown",
+              "internal_pull_required": true
+            }
+          ],
+          "usage": null,
+          "reserved": true,
+          "reason": "BOARD_UART_COUNT=3 覆盖到 USART3；当前无逻辑名，PB10/PB11 为 USART3/BLE 排针",
+          "notes": "引脚来自 uart_gpio_init() 的 USART3 分支（pm_port_stm32f1.c:228–233）"
+        }
+      ]
+    },
+    "spi": {
+      "kind": "spi",
+      "enum_type": "board_spi_id_t",
+      "enum_prefix": "BOARD_SPI_",
+      "count_symbol": "BOARD_SPI_COUNT",
+      "id_range": [0, 255],
+      "mock_bound": {
+        "file": "tests/host/pm_port_mock.h",
+        "macro": "MOCK_SPI_COUNT",
+        "counts": "hw_id"
+      },
+      "hardware_nss": {
+        "available": false,
+        "reason": "SPI1_NSS=PA4 被 NTC 占用，SPI2_NSS=PB12 被 KEY1 占用；只能用 GPIO 软件片选",
+        "occupied_by": ["adc:BOARD_ADC_NTC", "gpio:BOARD_GPIO_KEY1"]
+      },
+      "entries": [
+        {
+          "id": 0,
+          "name": "BOARD_SPI_1",
+          "kind": "spi",
+          "peripheral": { "instance": "SPI1" },
+          "pins": [
+            { "role": "sck", "port": "A", "pin": 5, "af": "SPI1_SCK" },
+            {
+              "role": "miso",
+              "port": "A",
+              "pin": 6,
+              "af": "SPI1_MISO",
+              "external_pull": "unknown",
+              "internal_pull_required": true
+            },
+            { "role": "mosi", "port": "A", "pin": 7, "af": "SPI1_MOSI" }
+          ],
+          "dma": {
+            "rx": "DMA1_Channel2",
+            "tx": "DMA1_Channel3",
+            "source": "src/port/stm32f1/pm_port_stm32f1.c:463–464"
+          },
+          "reserved": false,
+          "reason": null,
+          "notes": "PA5/PA6/PA7 与电位器、蓝/绿 LED 复用；本板无空闲 SPI 排针（board_f103c8.h:26–32）"
+        },
+        {
+          "id": 1,
+          "name": "BOARD_SPI_2",
+          "kind": "spi",
+          "peripheral": { "instance": "SPI2" },
+          "pins": [
+            { "role": "sck", "port": "B", "pin": 13, "af": "SPI2_SCK" },
+            {
+              "role": "miso",
+              "port": "B",
+              "pin": 14,
+              "af": "SPI2_MISO",
+              "external_pull": "unknown",
+              "internal_pull_required": true
+            },
+            { "role": "mosi", "port": "B", "pin": 15, "af": "SPI2_MOSI" }
+          ],
+          "dma": {
+            "rx": "DMA1_Channel4",
+            "tx": "DMA1_Channel5",
+            "source": "src/port/stm32f1/pm_port_stm32f1.c:466–467"
+          },
+          "reserved": false,
+          "reason": null,
+          "notes": "PB13/PB14/PB15 与 KEY2、循迹、编码器按键复用（board_f103c8.h:26–32）"
+        }
+      ]
+    },
+    "i2c": {
+      "kind": "i2c",
+      "enum_type": "board_i2c_id_t",
+      "enum_prefix": "BOARD_I2C_",
+      "count_symbol": "BOARD_I2C_COUNT",
+      "id_range": [0, 255],
+      "mock_bound": {
+        "file": "tests/host/pm_port_mock.h",
+        "macro": "MOCK_I2C_COUNT",
+        "counts": "hw_id"
+      },
+      "entries": [
+        {
+          "id": 0,
+          "name": "BOARD_I2C_1",
+          "kind": "i2c",
+          "peripheral": { "instance": "I2C1" },
+          "pins": [
+            {
+              "role": "scl",
+              "port": "B",
+              "pin": 6,
+              "af": "I2C1_SCL",
+              "external_pull": "unknown",
+              "internal_pull_required": true
+            },
+            {
+              "role": "sda",
+              "port": "B",
+              "pin": 7,
+              "af": "I2C1_SDA",
+              "external_pull": "unknown",
+              "internal_pull_required": true
+            }
+          ],
+          "attached": [
+            { "addr": "0x3D", "device": "OLED CH1116" },
+            { "addr": "0x38", "device": "AHT20" }
+          ],
+          "reserved": false,
+          "reason": null,
+          "notes": "板载器件与外部 I2C 排针共用 PB6/PB7；I2C2 未引出，PB10/PB11 为 USART3/BLE（board_f103c8.h:39–42）"
+        }
+      ]
+    },
+    "adc": {
+      "kind": "adc",
+      "enum_type": "board_adc_id_t",
+      "enum_prefix": "BOARD_ADC_",
+      "count_symbol": "BOARD_ADC_COUNT",
+      "id_range": [0, 255],
+      "mock_bound": {
+        "file": "tests/host/pm_port_mock.h",
+        "macro": "MOCK_ADC_CHANNELS",
+        "counts": "channel"
+      },
+      "entries": [
+        {
+          "id": 0,
+          "name": "BOARD_ADC_NTC",
+          "kind": "adc",
+          "peripheral": { "instance": "ADC1", "channel": "IN4" },
+          "pins": [
+            {
+              "role": "adc_in",
+              "port": "A",
+              "pin": 4,
+              "af": "ADC1_IN4",
+              "external_pull": "none",
+              "internal_pull_required": false
+            }
+          ],
+          "reserved": false,
+          "reason": null,
+          "notes": "PA4，NTC 分压（10k，beta 3950）（board_f103c8.h:48–50）"
+        },
+        {
+          "id": 1,
+          "name": "BOARD_ADC_POT",
+          "kind": "adc",
+          "peripheral": { "instance": "ADC1", "channel": "IN5" },
+          "pins": [
+            {
+              "role": "adc_in",
+              "port": "A",
+              "pin": 5,
+              "af": "ADC1_IN5",
+              "external_pull": "none",
+              "internal_pull_required": false
+            }
+          ],
+          "reserved": false,
+          "reason": null,
+          "notes": "PA5，电位器；与 SPI1_SCK 复用，用 SPI1 前先 pm_adc_deinit（board_f103c8.h:48–50、README.md:521）"
+        }
+      ]
+    },
+    "pwm": {
+      "kind": "pwm",
+      "enum_type": "board_pwm_id_t",
+      "enum_prefix": "BOARD_PWM_",
+      "count_symbol": "BOARD_PWM_COUNT",
+      "id_range": [0, 255],
+      "mock_bound": {
+        "file": "tests/host/pm_port_mock.h",
+        "macro": "MOCK_PWM_COUNT",
+        "counts": "hw_id"
+      },
+      "entries": [
+        {
+          "id": 0,
+          "name": "BOARD_PWM_MOTOR_A",
+          "kind": "pwm",
+          "peripheral": { "instance": "TIM2", "channel": "CH1" },
+          "pins": [
+            { "role": "pwm", "port": "A", "pin": 0, "af": "TIM2_CH1" }
+          ],
+          "timer_index": 2,
+          "reserved": false,
+          "reason": null,
+          "notes": "PA0，DRV8833 A 路；与 MOTOR_B 共享 TIM2 周期（board_f103c8.h:57–62）"
+        },
+        {
+          "id": 1,
+          "name": "BOARD_PWM_MOTOR_B",
+          "kind": "pwm",
+          "peripheral": { "instance": "TIM2", "channel": "CH2" },
+          "pins": [
+            { "role": "pwm", "port": "A", "pin": 1, "af": "TIM2_CH2" }
+          ],
+          "timer_index": 2,
+          "reserved": false,
+          "reason": null,
+          "notes": "PA1，DRV8833 B 路；与 MOTOR_A 共享 TIM2 周期（board_f103c8.h:57–62）"
+        },
+        {
+          "id": 2,
+          "name": "BOARD_PWM_SERVO",
+          "kind": "pwm",
+          "peripheral": { "instance": "TIM4", "channel": "CH3" },
+          "pins": [
+            { "role": "pwm", "port": "B", "pin": 8, "af": "TIM4_CH3" }
+          ],
+          "timer_index": 4,
+          "reserved": false,
+          "reason": null,
+          "notes": "PB8，舵机；PB9 无 PWM 通道，蜂鸣器走 TIM3 软件音调（board_f103c8.h:57–62）"
+        }
+      ]
+    },
+    "timer": {
+      "kind": "timer",
+      "enum_type": "board_timer_id_t",
+      "enum_prefix": "BOARD_TIM_",
+      "count_symbol": null,
+      "id_range": [2, 4],
+      "port_index_base": 2,
+      "port_index_count": 3,
+      "entries": [
+        {
+          "id": 2,
+          "name": "BOARD_TIM_2",
+          "kind": "timer",
+          "peripheral": { "instance": "TIM2" },
+          "pins": [],
+          "reserved": false,
+          "reason": null,
+          "notes": "值即定时器号；PA0/PA1 无 TIM2 重映射，自由运行计数与电机 PWM 不能共存（board_f103c8.h:70–74）"
+        },
+        {
+          "id": 3,
+          "name": "BOARD_TIM_3",
+          "kind": "timer",
+          "peripheral": { "instance": "TIM3" },
+          "pins": [],
+          "reserved": false,
+          "reason": null,
+          "notes": "值即定时器号；被软件音调使用（board_f103c8.h:75–79）"
+        },
+        {
+          "id": 4,
+          "name": "BOARD_TIM_4",
+          "kind": "timer",
+          "peripheral": { "instance": "TIM4" },
+          "pins": [],
+          "reserved": false,
+          "reason": null,
+          "notes": "值即定时器号；被舵机使用（board_f103c8.h:75–79）"
+        }
+      ]
+    },
+    "tone": {
+      "kind": "tone",
+      "enum_type": "board_tone_id_t",
+      "enum_prefix": "BOARD_TONE_",
+      "count_symbol": "BOARD_TONE_COUNT",
+      "id_range": [0, 255],
+      "mock_bound": {
+        "file": "tests/host/pm_port_mock.h",
+        "macro": "MOCK_TONE_COUNT",
+        "counts": "hw_id"
+      },
+      "entries": [
+        {
+          "id": 0,
+          "name": "BOARD_TONE_BUZZER",
+          "kind": "tone",
+          "peripheral": { "instance": "TIM3" },
+          "pins": [
+            { "role": "tone", "port": "B", "pin": 9, "af": null }
+          ],
+          "timer_index": 3,
+          "reserved": false,
+          "reason": null,
+          "notes": "PB9 只做软件音调，无 PWM 通道；若以后加回 PWM，两后端按引脚互斥（board_f103c8.h:81–83）"
+        }
+      ]
+    },
+    "track": {
+      "kind": "track",
+      "enum_type": "board_track_id_t",
+      "enum_prefix": "BOARD_TRACK_",
+      "count_symbol": "BOARD_TRACK_COUNT",
+      "id_range": [0, 255],
+      "mock_bound": {
+        "file": "tests/host/pm_port_mock.h",
+        "macro": "MOCK_TRACK_COUNT",
+        "counts": "hw_id"
+      },
+      "entries": [
+        {
+          "id": 0,
+          "name": "BOARD_TRACK_LEFT",
+          "kind": "track",
+          "peripheral": null,
+          "pins": [
+            {
+              "role": "track",
+              "port": "B",
+              "pin": 14,
+              "af": "SPI2_MISO",
+              "external_pull": "unknown",
+              "internal_pull_required": true
+            }
+          ],
+          "spi_hw_id": 1,
+          "reserved": false,
+          "reason": null,
+          "notes": "PB14，内部上拉；与 SPI2_MISO 互斥（board_f103c8.h:89–92、docs/00-contract.md:983–987）"
+        }
+      ]
+    },
+    "encoder": {
+      "kind": "encoder",
+      "enum_type": "board_encoder_id_t",
+      "enum_prefix": "BOARD_ENCODER_",
+      "count_symbol": "BOARD_ENCODER_COUNT",
+      "id_range": [0, 255],
+      "mock_bound": {
+        "file": "tests/host/pm_port_mock.h",
+        "macro": "MOCK_ENCODER_COUNT",
+        "counts": "hw_id"
+      },
+      "entries": [
+        {
+          "id": 0,
+          "name": "BOARD_ENCODER_LEFT",
+          "kind": "encoder",
+          "peripheral": null,
+          "pins": [
+            {
+              "role": "encoder_a",
+              "port": "A",
+              "pin": 8,
+              "af": null,
+              "external_pull": "unknown",
+              "internal_pull_required": true
+            },
+            {
+              "role": "encoder_b",
+              "port": "A",
+              "pin": 9,
+              "af": null,
+              "external_pull": "unknown",
+              "internal_pull_required": true
+            }
+          ],
+          "irqn": "EXTI9_5_IRQn",
+          "button": {
+            "role": "encoder_button",
+            "port": "B",
+            "pin": 15,
+            "af": "SPI2_MOSI",
+            "external_pull": "none",
+            "internal_pull_required": true
+          },
+          "reserved": false,
+          "reason": null,
+          "notes": "PA8=A、PA9=B、PB15=按键；PB15 与 SPI2_MOSI 互斥（board_f103c8.h:96–104、docs/00-contract.md:1033–1040）"
+        }
+      ]
+    }
+  },
+  "constraints": [
+    {
+      "id": "tim2-counter-vs-pwm",
+      "kind": "timer_role_exclusion",
+      "members": ["timer:2", "pwm:BOARD_PWM_MOTOR_A", "pwm:BOARD_PWM_MOTOR_B"],
+      "rule": "counter_excludes_output",
+      "reason": "PA0/PA1 无 TIM2 重映射；自由运行计数与 PWM 改同一 ARR（board_f103c8.h:70–74、docs/00-contract.md:1081–1088）"
+    }
+  ]
+}

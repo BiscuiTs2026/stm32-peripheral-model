@@ -15,6 +15,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: 生成物漂移（Windows）
+        run: python tools/boardgen.py --check
       - name: 配置
         run: cmake -S tests/host -B build-host
       - name: 构建
@@ -28,6 +30,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: 生成物漂移（Linux）
+        run: python3 tools/boardgen.py --check
+      - name: 检查生成物已入库
+        run: |
+          git ls-files --error-unmatch platform/stm32f103/board_f103c8_ids.h \
+            platform/stm32f103/board_f103c8.c tools/BOARDGEN.lock
       - name: 安装构建工具
         run: |
           sudo apt-get update
@@ -44,15 +52,37 @@ jobs:
         run: |
           cmake -S . -B build-arm -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/arm-gcc-toolchain.cmake" \
-            -DTOOLCHAIN_ROOT="$GITHUB_WORKSPACE/arm-gnu-toolchain-14.3.rel1-x86_64-arm-none-eabi/bin"
+            -DTOOLCHAIN_ROOT="$GITHUB_WORKSPACE/arm-gnu-toolchain-14.3.rel1-x86_64-arm-none-eabi/bin" \
+            -DPM_BUILD_EXAMPLES=ON
       - name: 构建
         run: cmake --build build-arm
+      - name: 检查串口示例烧录文件
+        run: test -s build-arm/examples/01_uart_echo/pm_easy_uart_echo.bin
 
   layering:
     name: 四层架构检查（版本不漂移 + ERROR 必须为 0）
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: 生成物漂移（分层作业）
+        run: python3 tools/boardgen.py --check
+      - name: 生成器回归测试
+        run: python3 -m unittest discover -s tests/boardgen
+      - name: 检查生成物进入 BSP 扫描
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import runpy
+
+          checker = runpy.run_path("tools/check_layering.py")
+          roles = checker["load_roles"](".", ".arch-roles")
+          checker["set_ignores"](roles.ignores)
+          scanned = {Path(path).as_posix() for path in checker["iter_c_files"](".")}
+          for name in ("board_f103c8.c", "board_f103c8_ids.h"):
+              path = f"platform/stm32f103/{name}"
+              if path not in scanned or checker["resolve_layer"](path, roles) != "bsp":
+                  raise SystemExit(f"{path}: expected a scanned BSP file")
+          PY
       - name: 检查器版本漂移
         # 文件头 source-commit / checker-version / source-repo 与 tools/CHECKER.lock 任一不一致即失败（退出码 1）。
         run: python3 tools/check_layering.py --version --lock tools/CHECKER.lock
