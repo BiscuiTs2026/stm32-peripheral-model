@@ -142,6 +142,8 @@ pm_err_t pm_uart_write(pm_uart_t *u, const uint8_t *data, size_t len,
 {
     size_t total = 0u;
     uint32_t start;
+    pm_osal_wait_t wait;
+    pm_err_t result;
 
     if (written != NULL) {
         *written = 0u;
@@ -157,11 +159,13 @@ pm_err_t pm_uart_write(pm_uart_t *u, const uint8_t *data, size_t len,
     }
 
     start = pm_osal_now_ms();
+    wait = (timeout_ms != 0u) ? pm_osal_wait_prepare(u) : NULL;
 
     for (;;) {
         pm_irq_state_t irq;
         uint16_t chunk;
         uint16_t accepted;
+        uint32_t elapsed;
 
         chunk = (uint16_t)(((len - total) > 0xFFFFu) ? 0xFFFFu : (len - total));
 
@@ -173,30 +177,31 @@ pm_err_t pm_uart_write(pm_uart_t *u, const uint8_t *data, size_t len,
         total += accepted;
 
         if (total == len) {
-            if (written != NULL) {
-                *written = total;
-            }
-            return PM_OK;
+            result = PM_OK;
+            break;
         }
 
         if (timeout_ms == 0u) {
-            u->stats.tx_dropped += (uint32_t)(len - total);
-            if (written != NULL) {
-                *written = total;
-            }
-            return PM_ERR_AGAIN;
+            result = PM_ERR_AGAIN;
+            break;
         }
 
-        if ((uint32_t)(pm_osal_now_ms() - start) >= timeout_ms) {
-            u->stats.tx_dropped += (uint32_t)(len - total);
-            if (written != NULL) {
-                *written = total;
-            }
-            return PM_ERR_TIMEOUT;
+        elapsed = (uint32_t)(pm_osal_now_ms() - start);
+        if (elapsed >= timeout_ms) {
+            result = PM_ERR_TIMEOUT;
+            break;
         }
 
-        pm_osal_delay_ms(1u);
+        pm_osal_wait_event(wait, timeout_ms - elapsed);
     }
+    pm_osal_wait_finish(wait);
+    if (result != PM_OK) {
+        u->stats.tx_dropped += (uint32_t)(len - total);
+    }
+    if (written != NULL) {
+        *written = total;
+    }
+    return result;
 }
 
 pm_err_t pm_uart_read(pm_uart_t *u, uint8_t *data, size_t len, size_t *read)
@@ -311,6 +316,7 @@ void pm_uart_hw_tx_complete(pm_uart_t *u)
     } else {
         uart_kick_tx_locked(u);
     }
+    pm_osal_signal_from_isr(u);
 }
 
 void pm_uart_hw_error(pm_uart_t *u, uint16_t hw_error_mask)

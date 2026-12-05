@@ -1,6 +1,23 @@
 #include "pm_platform.h"
 #include "pm_osal.h"
 #include "stm32f1xx_hal.h"
+#if defined(PM_OSAL_FREERTOS)
+#include "FreeRTOS.h"
+#include "task.h"
+void xPortSysTickHandler(void);
+
+/* Override when an application supplies its own idle task storage. */
+__weak void vApplicationGetIdleTaskMemory(StaticTask_t **task, StackType_t **stack,
+                                          uint32_t *stack_words)
+{
+    static StaticTask_t idle_task;
+    static StackType_t idle_stack[configMINIMAL_STACK_SIZE];
+
+    *task = &idle_task;
+    *stack = idle_stack;
+    *stack_words = configMINIMAL_STACK_SIZE;
+}
+#endif
 
 /* Clock tree: HSE 8 MHz -> PLL x9 -> SYSCLK 72 MHz,
  * AHB /1 (72 MHz), APB1 /2 (36 MHz), APB2 /1 (72 MHz).
@@ -57,4 +74,9 @@ void SysTick_Handler(void)
 {
     HAL_IncTick();
     pm_osal_tick_inc();
+#if defined(PM_OSAL_FREERTOS)
+    if (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED) {
+        xPortSysTickHandler();
+    }
+#endif
 }

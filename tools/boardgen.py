@@ -566,6 +566,11 @@ def render(board, source, digest):
             "gpio": ("gpio_map", "s_gpio_map", "map", "uint16_t"),
             "adc": ("adc_channel", "s_adc_channels", "channels", "uint8_t"),
         }.get(kind, (f"{kind}_pins", f"s_{kind}_pins", "pins", "uint8_t"))
+        optional = kind not in {"gpio", "uart"}
+        if kind == "adc":
+            c.append("#if defined(PM_ENABLE_ADC) || defined(PM_ENABLE_ADC_SCAN)")
+        elif optional:
+            c.append(f"#if defined(PM_ENABLE_{kind.upper()})")
         c.append(f"static const pm_f1_{table}_t {array}[{count}] = {{")
         for entry, path in records.values():
             if entry["pins"] is None:
@@ -580,8 +585,10 @@ def render(board, source, digest):
             f"    .{member} = {array},",
             f"    .count = ({count_type}){count},",
             "};",
-            "",
         ])
+        if optional:
+            c.append("#endif")
+        c.append("")
     header.append(f"#endif /* {guard} */")
     return {board.gen["id_header"]: encoded(header), board.gen["pin_source"]: encoded(c)}
 

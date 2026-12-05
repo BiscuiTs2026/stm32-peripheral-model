@@ -16,8 +16,9 @@
 #define PM_EVENT_H
 
 #include "pm_common.h"
+#include "pm_config.h"
 
-#define PM_EVTQ_DEPTH 8u
+PM_STATIC_ASSERT(PM_EVTQ_DEPTH >= 2u && PM_EVTQ_DEPTH <= UINT8_MAX, pm_evtq_depth);
 
 typedef enum {
     PM_EVT_NONE = 0,

@@ -321,7 +321,7 @@ init -> (transfer / poll)* -> deinit
 - 三种事务：`write`（addr+W，数据）、`read`（addr+R）、`write_read`
   （addr+W 写若干字节，**repeated START**，addr+R 读若干字节，最后 STOP）。
   `write_read` 是寄存器读的标准形态，写读之间不发 STOP。
-- 不做从机、10 位地址、SMBus、多主机仲裁、DMA。总线恢复（9 个 SCL 脉冲）也**未实现**。
+- 支持单主机下的主动取消与显式总线恢复。地址使用 7 位，传输由中断推进。
 - 单段长度上限 `PM_I2C_MAX_FRAME`（65535），超出返回 `PM_ERR_PARAM`；`write_read` 两段都受此限制。
 - 一次只允许一个在途事务，没有队列。
 
@@ -356,8 +356,12 @@ init -> (write / read / write_read / poll)* -> deinit
 | `PM_ERR_BUSY` | 已有事务在途 | 0 |
 | `PM_ERR_PARAM` | 地址 > 0x7F、长度越界、`write_read` 有空段 | 0 |
 
-- `timeout == 0` 且返回 `PM_ERR_AGAIN` 时，缓冲区归 port 借用，直到
-  `PM_EVT_I2C_DONE` / `PM_EVT_I2C_ERROR` 被 poll 到；期间不得复写。
+- `timeout == 0` 且返回 `PM_ERR_AGAIN` 时，缓冲区归 port 借用，直到取出
+  `PM_EVT_I2C_DONE` / `PM_EVT_I2C_ERROR`，或 `pm_i2c_abort()` 返回。
+- `pm_i2c_abort(i, &done)` 同步停止在途事务并报告已移动字节数。空闲时返回 `PM_OK` 且 `done` 为 0。
+  取消累加 `stats.aborted`，不产生新事件。已经完成的事务照常保留其事件。
+- `pm_i2c_recover_bus(i)` 仅在空闲时执行。有在途事务时返回 `PM_ERR_BUSY`，端口未实现时返回 `PM_ERR_DISABLED`。
+  两个接口均由调用读写接口的同一主循环上下文调用。
 - 超时或错误结束后缓冲区立即归还，可以复用。
 - 错误码复用 `pm_err_t`，没有新增返回码；`PM_ERR_IO` 时具体原因看 `pm_i2c_stats_t.last_error`。
 
@@ -415,6 +419,7 @@ init -> (write / read / write_read / poll)* -> deinit
   pm_i2c_hw_error()`；`arg` 是 HAL `ErrorCode`。读阶段在 ISR 里启动失败时用 port 私有位
   `0x8000`，不与 HAL 错误码混淆。
 - ISR 不调用用户代码、不解析协议、不阻塞；用户回调只在 `pm_i2c_poll` 里执行。
+- F1 的 EV 和 ER 使用 `PM_F1_I2C_IRQ_PRIORITY` 指定的同一抢占优先级，串行访问 HAL 句柄和事件队列。
 - `I2C_DONE` 去重，多次事务在 poll 之前完成时 `arg` 是较新一次，次数以 `stats.transfers` 为准。
 
 ### 12.5 为什么不是忙等，代价是什么
@@ -425,8 +430,9 @@ init -> (write / read / write_read / poll)* -> deinit
 - 代价一：HAL 1.1.10 的 F1 I2C IT 状态机在 NACK（AF）后可能停留在 `HAL_I2C_STATE_BUSY`。
   模型的下一次事务会因此拿不到总线。`abort` 采用 `HAL_I2C_DeInit` + `HAL_I2C_Init`
   复位外设来兜底，而不是依赖 HAL 的异步 `Master_Abort_IT`。
-- 代价二：超时只复位外设，**不做总线清除**。从机把 SDA 长时间拉低时，复位外设也无法
-  让总线恢复；需要上层断电重启从机或加 9 个 SCL 脉冲的恢复例程，本版不提供。
+- 超时只复位外设。需要清除总线时显式调用 `pm_i2c_recover_bus()`。
+  F1 将引脚暂时切换为开漏 GPIO，检测 SCL，SDA 被拉低时最多补 9 个 SCL 脉冲。
+  SDA 释放后产生 STOP 并恢复 I2C 复用。任一信号线持续低电平时返回 `PM_ERR_BUS`，随后可再次尝试恢复。
 - 代价三：`write_read` 的读阶段是在 TX 完成中断里启动的，若 `HAL_I2C_Master_Seq_Receive_IT`
   返回非 OK（例如状态机仍在 BUSY），本次事务以 `PM_ERR_IO` 结束，`last_error = 0x8000`。
 
@@ -434,7 +440,7 @@ init -> (write / read / write_read / poll)* -> deinit
 
 - `BOARD_I2C_1`：PB6 = SCL，PB7 = SDA，与 OLED（0x3D）、AHT20（0x38）、外部 I2C 排针共用。
 - I2C2 不暴露：PB10/PB11 在本板上是 USART3 / BLE 接口。
-- 引脚配置为 AF 开漏 + 内部弱上拉；总线仍需要外部上拉（模块板自带），内部上拉只作兜底。
+- 引脚配置为 AF 开漏，上拉由板载电阻提供。
 
 ### 12.7 可选错误分类与计数（v0.6 新增）
 
@@ -653,8 +659,9 @@ init -> (read / read_mv / poll)* -> deinit
 
 **能力边界**
 
-- 一次扫描按 `cfg.channels[]` 顺序转换 `count`（1～4）个通道；端口负责建立 rank 序列、
-  连续转换与 DMA 搬运，模型只做参数校验、单次在途规则与结果缓存。
+- 一次扫描按 `cfg.channels[]` 顺序转换 `count`（1～4）个 rank。STM32F1 使用 ADC1 与
+  DMA1_Channel1，每次软件触发转换一轮，DMA 完成后停在本轮结果。
+- 单次和扫描模型共享 ADC1。先打开的对象持有资源，第二个对象初始化返回 `PM_ERR_BUSY`。
 - 原始值仍为右对齐 12 位（0～4095），`pm_adc_scan_to_mv()` 与 `pm_adc_to_mv()` 同公式。
 - 采样时间、`vref_mv` 的校验范围与 §13.2 相同。
 
@@ -668,9 +675,9 @@ init -> start -> (read)* -> deinit
 | --- | --- |
 | `PM_OK` | `init` / `start` 成功，或 `read` 取到已完成的整轮结果 |
 | `PM_ERR_PARAM` | `count` 越界、采样时间越界、`vref_mv` 不在 1000～5000，或 `read` 的 `cap < count` |
-| `PM_ERR_RANGE` | `hw_id` 越界（端口判定） |
+| `PM_ERR_RANGE` | `hw_id` 或某个逻辑通道越界（端口判定） |
 | `PM_ERR_STATE` | 对象未初始化，或端口没有扫描后端 |
-| `PM_ERR_BUSY` | 重复 `init`，或上一轮扫描尚未完成 |
+| `PM_ERR_BUSY` | 对象或 ADC 实例已被打开，或上一轮扫描尚未完成 |
 | `PM_ERR_AGAIN` | 首轮尚未完成，还没有可读结果 |
 | `PM_ERR_IO` | 上一轮扫描报告错误 |
 

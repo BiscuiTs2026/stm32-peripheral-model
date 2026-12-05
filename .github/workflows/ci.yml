@@ -26,8 +26,16 @@ jobs:
         run: ctest --test-dir build-host -C Release --output-on-failure
 
   firmware:
-    name: 固件构建
+    name: 固件构建 (${{ matrix.profile }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { profile: f103c8, chip: stm32f103c8, freertos: false }
+          - { profile: f103cb, chip: stm32f103cb, freertos: false }
+          - { profile: f103rb, chip: stm32f103rb, freertos: false }
+          - { profile: f103c8-freertos, chip: stm32f103c8, freertos: true }
     steps:
       - uses: actions/checkout@v4
       - name: 生成物漂移（Linux）
@@ -40,6 +48,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build
+      - name: 获取固定版本的 FreeRTOS 内核
+        if: matrix.freertos
+        uses: actions/checkout@v4
+        with:
+          repository: FreeRTOS/FreeRTOS-Kernel
+          ref: 18ed8886fe3eed9dbe433a82cdc62ce5dc0315eb
+          path: build-freertos-kernel
       - name: 下载固定版本 arm-none-eabi-gcc（14.3.rel1）
         # 与 README「构建」声明的 14.x 对齐；升级时同步改这里的版本号与 README。
         # 未在本地实测：该下载地址与工具链包本地无法获取，首次生效以 CI 结果为准。
@@ -49,15 +64,35 @@ jobs:
           tar -xJf /tmp/arm-gnu.tar.xz -C "$GITHUB_WORKSPACE"
           "$GITHUB_WORKSPACE/arm-gnu-toolchain-14.3.rel1-x86_64-arm-none-eabi/bin/arm-none-eabi-gcc" --version | head -1
       - name: 配置
+        env:
+          PM_CI_CHIP: ${{ matrix.chip }}
+          PM_CI_FREERTOS: ${{ matrix.freertos }}
         run: |
+          options=(-DPM_BUILD_EXAMPLES=ON)
+          if [[ "$PM_CI_FREERTOS" == "true" ]]; then
+            options=(-DPM_BUILD_DEMO=OFF -DPM_USE_FREERTOS=ON -DPM_BUILD_RTOS_EXAMPLE=ON
+              "-DPM_FREERTOS_SOURCE_DIR=$GITHUB_WORKSPACE/build-freertos-kernel")
+          fi
           cmake -S . -B build-arm -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/arm-gcc-toolchain.cmake" \
             -DTOOLCHAIN_ROOT="$GITHUB_WORKSPACE/arm-gnu-toolchain-14.3.rel1-x86_64-arm-none-eabi/bin" \
-            -DPM_BUILD_EXAMPLES=ON
+            "-DPM_CHIP=$PM_CI_CHIP" "${options[@]}"
       - name: 构建
         run: cmake --build build-arm
       - name: 检查串口示例烧录文件
+        if: '!matrix.freertos'
         run: test -s build-arm/examples/01_uart_echo/pm_easy_uart_echo.bin
+      - name: 检查 FreeRTOS 示例烧录文件
+        if: matrix.freertos
+        run: test -s build-arm/examples/04_freertos/pm_f103_freertos.bin
+      - name: 从独立工程模板接入库
+        if: matrix.profile == 'f103c8'
+        run: |
+          cmake -S examples/03_project_template -B build-template -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/arm-gcc-toolchain.cmake" \
+            -DTOOLCHAIN_ROOT="$GITHUB_WORKSPACE/arm-gnu-toolchain-14.3.rel1-x86_64-arm-none-eabi/bin"
+          cmake --build build-template
+          test -s build-template/pm_template.bin
 
   layering:
     name: 四层架构检查（版本不漂移 + ERROR 必须为 0）

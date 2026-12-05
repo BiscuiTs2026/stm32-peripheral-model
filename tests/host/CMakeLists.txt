@@ -13,7 +13,15 @@ endif()
 set(PM_TEST_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 set(PM_TEST_SOURCES
     test_main.c
+    test_adc.c
+    test_actuators.c
     test_board_ids.c
+    test_containers.c
+    test_i2c.c
+    test_spi.c
+    test_time.c
+    test_timers.c
+    test_uart.c
     pm_osal_host.c
     pm_port_mock.c
     ../../src/core/pm_err.c

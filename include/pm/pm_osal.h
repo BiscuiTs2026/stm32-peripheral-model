@@ -36,4 +36,35 @@ void           pm_osal_critical_exit(pm_irq_state_t state);
 /* Called by the platform tick ISR exactly once per millisecond. */
 void pm_osal_tick_inc(void);
 
+/* A blocking operation registers a waiter for a peripheral object before
+ * checking its status, and finishes before returning. The completion/error
+ * ISR signals the object key. Wait falls back to a one-ms delay if needed. */
+typedef void *pm_osal_wait_t;
+#if defined(PM_OSAL_FREERTOS)
+pm_osal_wait_t pm_osal_wait_prepare(const void *key);
+void pm_osal_wait_finish(pm_osal_wait_t wait);
+void pm_osal_wait_event(pm_osal_wait_t wait, uint32_t remaining_ms);
+void pm_osal_signal_from_isr(const void *key);
+#else
+static inline pm_osal_wait_t pm_osal_wait_prepare(const void *key)
+{
+    PM_UNUSED(key);
+    return NULL;
+}
+static inline void pm_osal_wait_finish(pm_osal_wait_t wait)
+{
+    PM_UNUSED(wait);
+}
+static inline void pm_osal_wait_event(pm_osal_wait_t wait, uint32_t remaining_ms)
+{
+    PM_UNUSED(wait);
+    PM_UNUSED(remaining_ms);
+    pm_osal_delay_ms(1u);
+}
+static inline void pm_osal_signal_from_isr(const void *key)
+{
+    PM_UNUSED(key);
+}
+#endif
+
 #endif /* PM_OSAL_H */

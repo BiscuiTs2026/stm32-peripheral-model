@@ -8,7 +8,7 @@
 ## 提交前检查
 
 ```powershell
-# 1. 主机单测（804 项断言，0 失败）
+# 1. 主机单测（834 项断言，0 失败）
 cmake -S tests/host -B build-host
 cmake --build build-host --config Debug
 ctest --test-dir build-host -C Debug --output-on-failure
