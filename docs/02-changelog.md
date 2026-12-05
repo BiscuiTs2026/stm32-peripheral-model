@@ -3,12 +3,26 @@
 只记录跨版本的结构性变动，以及"事后容易被误判为丢文件"的操作。接口细节以
 [docs/00-contract.md](00-contract.md) 为准。
 
-## 未发布
+## v0.11.0（开发中）
 
+- I2C 的 EV/ER 使用相同的抢占优先级。新增 `pm_i2c_abort()` 与 `pm_i2c_recover_bus()`，分别用于取消事务与清除单主机总线。
+- RTC 的 LSE 起振等待使用 HAL 毫秒时基与 `LSE_STARTUP_TIMEOUT`。
+- CMake 支持选择板级资源、裁剪模块和接入外部 HAL。应用可提供自有 SysTick、IRQ 和 HAL 回调；CubeMX 示例给出 USART2 回显接法。
+- STM32F1 新增 ADC1 + DMA1_Channel1 扫描端口，与单次 ADC 互斥占用 ADC1。
+- FreeRTOS 为可选后端，UART 写入和 I2C 等待可由 ISR 唤醒。增加双任务共享 I2C1 的演示。定时器占用表的操作受 OSAL 临界区保护。
+- STM32F103C8、CB、RB 和 FreeRTOS 纳入 CI 构建矩阵。实际烧录范围为 Keysking F103C8。
+- STM32F1 端口和主机测试按外设拆分。文档补充独立工程模板和外设示例。
 - 新增板级数据源 `board.json`、生成器与漂移检查。GPIO、UART、SPI、I2C、ADC、PWM、TIM、TONE、TRACK、ENCODER 的逻辑 ID 保持兼容。UART port 读取生成的 TX/RX 表，固件构建采用 C11。
 - 新增 `pm_easy.h` 的静态 UART 声明宏和 `pm_system_poll()`。事件泵在主循环轮转，以显式预算派发各模块既有事件。
 - 提供 CMake 3.20 presets、独立 UART 回显固件和 CubeMX 集成片段。以往标为不提供的 CMake presets 现在纳入对外构建入口，示例通过 `PM_BUILD_EXAMPLES` 显式启用。
 - 根据本板复测修正 I2C 的 7 位地址和调用示例。AHT20 为 0x38，CH1116 为 0x3D。
+
+### 从 v0.10.0 升级
+
+- 通过 CMake 引入 `pm` 的工程会自动包含拆分后的端口文件。手工维护源文件列表的工程把 `src/port/stm32f1/pm_port_stm32f1*.c` 加入构建，并按需定义 `PM_ENABLE_*`。
+- `PM_ENABLE_ADC_SCAN` 在 STM32F1 上开始使用 ADC1 和 DMA1_Channel1。用这些资源的其他 HAL 代码应交给同一个所有者，或关闭扫描模块。
+- 自己定义向量和 HAL 回调的工程可关闭 `PM_DEFAULT_IRQ_HANDLERS` 和 `PM_DEFAULT_HAL_CALLBACKS`，再通过 `pm_f1_interrupts.h` 转发。使用应用时基时关闭 `PM_BUILD_PLATFORM`，保留 HAL 与 PM 的毫秒滴答。
+- 对象结构变化时重新编译使用公共头文件的应用。`PM_CONFIG_HEADER` 修改的队列大小必须在库与应用之间一致。
 
 ## v0.10.0（2026-12-01，未发布）
 

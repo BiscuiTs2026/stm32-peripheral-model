@@ -9,13 +9,17 @@ ignore = third_party/
 ignore = build-*/
 # UART echo is a separate, opt-in firmware with its own entry point.
 ignore = examples/01_uart_echo/main.c
+ignore = examples/03_project_template/main.c
+ignore = examples/04_freertos/main.c
 
 # 各层自己的公共接口头，归各自层（否则实现方 include 自己的接口会被判成越层）
 include/pm/pm_osal.h = osal
 include/pm/pm_port.h = bsp
+include/pm/pm_f1_interrupts.h = bsp
 
 # 纯类型与错误码（err_t、公共枚举），任何层可包含
 include/pm/pm_common.h = common
+include/pm/pm_config.h = common
 include/pm/pm_err.h    = common
 
 # common = 与硬件无关的纯逻辑：错误码、定点/数学运算、资源占用仲裁。
@@ -45,3 +49,4 @@ platform/stm32f103/board_* = bsp
 platform/*          = glue
 src/app/main.c      = glue
 examples/02_cubemx_integrate/* = glue
+examples/04_freertos/FreeRTOSConfig.h = glue

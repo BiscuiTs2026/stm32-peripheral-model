@@ -21,8 +21,8 @@
  *    timer on its own is invisible, so the port installs a probe (see
  *    pm_timer_set_probe) and a busy timer is refused, never taken over.
  *
- * The table is static, fixed-size and interrupt-safe with respect to
- * single-word writes only; claim/release are meant to run in the main loop.
+ * The table has fixed storage. A platform may install a critical section
+ * before starting concurrent callers.
  */
 #ifndef PM_TIMER_H
 #define PM_TIMER_H
@@ -48,6 +48,14 @@ typedef struct {
     uint16_t        arr;       /* auto-reload register value */
     uint8_t         channels;  /* bit 0..3 = channel 1..4, 0 without compare */
 } pm_timer_claim_t;
+
+typedef uint32_t (*pm_timer_critical_enter_fn)(void);
+typedef void (*pm_timer_critical_exit_fn)(uint32_t state);
+
+/* Install both hooks before any concurrent calls. The occupancy probe runs
+ * within this critical section and must remain a nonblocking register read. */
+void pm_timer_set_critical(pm_timer_critical_enter_fn enter,
+                           pm_timer_critical_exit_fn exit);
 
 /* Adds a claim. Returns PM_OK, PM_ERR_PARAM, PM_ERR_NULL, PM_ERR_NOMEM when
  * the table is full, or PM_ERR_CONFLICT when the timer already carries an

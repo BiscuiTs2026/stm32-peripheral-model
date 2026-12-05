@@ -2,11 +2,11 @@
 lock-schema        = 1
 version            = 0.1.0
 generator          = tools/boardgen.py
-generator-sha256   = 59ab810415bc6b048910e07804b24aff4f63412a51d8da0ebd77fe5efba28c34
+generator-sha256   = bdca6de26099fa99deadefaf3af3d806afbf6e31e42f7fa5cc05c2bb5216233c
 input              = platform/stm32f103/board.json
 input-sha256       = b621350b5f2562547c470fb0f74619c625ddea7d8f63ee5475d2b078c9e7e7ee
 output-count       = 2
 output-0.path      = platform/stm32f103/board_f103c8_ids.h
 output-0.sha256    = 579b1efffadb9a6e046b8a3fcc0ae58e60494c40110f6f0ed9c53a8a2fbd89fa
 output-1.path      = platform/stm32f103/board_f103c8.c
-output-1.sha256    = 4f8a43d0819658f653f569fa7a10136b3cbfb286a702c4fc50fa18391c726c4d
+output-1.sha256    = c2ae37da6ee219fbe7939c6cc90b2a7f048c6e79838042ac6c42855009cb0e8d

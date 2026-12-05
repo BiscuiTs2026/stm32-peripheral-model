@@ -21,10 +21,35 @@ static pm_timer_entry_t s_claims[PM_TIMER_CLAIM_MAX];
 static pm_timer_probe_fn s_probe;
 static void             *s_probe_ctx;
 
+static pm_timer_critical_enter_fn s_enter;
+static pm_timer_critical_exit_fn s_exit;
+
+void pm_timer_set_critical(pm_timer_critical_enter_fn enter,
+                           pm_timer_critical_exit_fn exit)
+{
+    s_enter = (exit != NULL) ? enter : NULL;
+    s_exit = (enter != NULL) ? exit : NULL;
+}
+
+static uint32_t timer_lock(void)
+{
+    return (s_enter != NULL) ? s_enter() : 0u;
+}
+
+static void timer_unlock(uint32_t state)
+{
+    if (s_exit != NULL) {
+        s_exit(state);
+    }
+}
+
 void pm_timer_set_probe(pm_timer_probe_fn fn, void *ctx)
 {
+    const uint32_t state = timer_lock();
+
     s_probe     = fn;
     s_probe_ctx = ctx;
+    timer_unlock(state);
 }
 
 static bool claim_valid(const pm_timer_claim_t *c)
@@ -118,10 +143,13 @@ static pm_err_t check_locked(const pm_timer_claim_t *claim)
 
 pm_err_t pm_timer_check(const pm_timer_claim_t *claim)
 {
-    return check_locked(claim);
+    const uint32_t state = timer_lock();
+    const pm_err_t result = check_locked(claim);
+    timer_unlock(state);
+    return result;
 }
 
-pm_err_t pm_timer_claim(const pm_timer_claim_t *claim)
+static pm_err_t claim_locked(const pm_timer_claim_t *claim)
 {
     pm_err_t rc;
     uint8_t i;
@@ -159,7 +187,7 @@ pm_err_t pm_timer_claim(const pm_timer_claim_t *claim)
     return PM_ERR_NOMEM;                /* unreachable after check */
 }
 
-pm_err_t pm_timer_release(uint8_t hw_id, uint8_t owner_id)
+static pm_err_t release_locked(uint8_t hw_id, uint8_t owner_id)
 {
     uint8_t i;
 
@@ -175,7 +203,7 @@ pm_err_t pm_timer_release(uint8_t hw_id, uint8_t owner_id)
     return PM_ERR_STATE;
 }
 
-pm_err_t pm_timer_retime(uint8_t hw_id, uint8_t owner_id, uint16_t psc,
+static pm_err_t retime_locked(uint8_t hw_id, uint8_t owner_id, uint16_t psc,
                          uint16_t arr)
 {
     uint8_t i;
@@ -216,7 +244,7 @@ pm_err_t pm_timer_retime(uint8_t hw_id, uint8_t owner_id, uint16_t psc,
     return PM_OK;
 }
 
-uint8_t pm_timer_claims(uint8_t hw_id)
+static uint8_t claims_locked(uint8_t hw_id)
 {
     uint8_t i;
     uint8_t n = 0u;
@@ -229,7 +257,7 @@ uint8_t pm_timer_claims(uint8_t hw_id)
     return n;
 }
 
-pm_err_t pm_timer_claim_at(uint8_t hw_id, uint8_t index, pm_timer_claim_t *out)
+static pm_err_t claim_at_locked(uint8_t hw_id, uint8_t index, pm_timer_claim_t *out)
 {
     uint8_t i;
     uint8_t seen = 0u;
@@ -263,7 +291,50 @@ pm_err_t pm_timer_claim_at(uint8_t hw_id, uint8_t index, pm_timer_claim_t *out)
 
 void pm_timer_reset(void)
 {
+    const uint32_t state = timer_lock();
+
     (void)memset(s_claims, 0, sizeof(s_claims));
     s_probe     = NULL;
     s_probe_ctx = NULL;
+    timer_unlock(state);
+}
+
+pm_err_t pm_timer_claim(const pm_timer_claim_t *claim)
+{
+    const uint32_t state = timer_lock();
+    const pm_err_t result = claim_locked(claim);
+    timer_unlock(state);
+    return result;
+}
+
+pm_err_t pm_timer_release(uint8_t hw_id, uint8_t owner_id)
+{
+    const uint32_t state = timer_lock();
+    const pm_err_t result = release_locked(hw_id, owner_id);
+    timer_unlock(state);
+    return result;
+}
+
+pm_err_t pm_timer_retime(uint8_t hw_id, uint8_t owner_id, uint16_t psc, uint16_t arr)
+{
+    const uint32_t state = timer_lock();
+    const pm_err_t result = retime_locked(hw_id, owner_id, psc, arr);
+    timer_unlock(state);
+    return result;
+}
+
+uint8_t pm_timer_claims(uint8_t hw_id)
+{
+    const uint32_t state = timer_lock();
+    const uint8_t result = claims_locked(hw_id);
+    timer_unlock(state);
+    return result;
+}
+
+pm_err_t pm_timer_claim_at(uint8_t hw_id, uint8_t index, pm_timer_claim_t *out)
+{
+    const uint32_t state = timer_lock();
+    const pm_err_t result = claim_at_locked(hw_id, index, out);
+    timer_unlock(state);
+    return result;
 }

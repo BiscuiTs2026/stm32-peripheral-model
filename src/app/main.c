@@ -14,7 +14,10 @@
 #include "pm_gpio.h"
 #include "pm_uart.h"
 #include "pm_platform.h"
-#include "board_f103c8.h"
+#ifndef PM_F1_BOARD_HEADER
+#define PM_F1_BOARD_HEADER "board_f103c8.h"
+#endif
+#include PM_F1_BOARD_HEADER
 
 static pm_uart_t s_uart;
 static uint8_t   s_rx_storage[256];

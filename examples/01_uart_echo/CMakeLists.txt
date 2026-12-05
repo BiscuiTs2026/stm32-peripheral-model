@@ -7,6 +7,7 @@ target_link_libraries(pm_easy_uart_echo PRIVATE pm)
 target_compile_options(pm_easy_uart_echo PRIVATE ${PM_WARN_FLAGS} ${PM_OPT_FLAGS})
 target_compile_definitions(pm_easy_uart_echo PRIVATE USE_HAL_DRIVER STM32F103xB)
 target_link_options(pm_easy_uart_echo PRIVATE
+    -Wl,--defsym,PM_FLASH_BYTES=${PM_FLASH_BYTES}
     -T${PM_PLATFORM}/stm32f103c8.ld
     --specs=nano.specs
     --specs=nosys.specs

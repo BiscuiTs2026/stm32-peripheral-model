@@ -14,7 +14,7 @@ _Min_Stack_Size = 0x400;   /* 1 KB, checked at link time */
 
 MEMORY
 {
-  FLASH (rx)  : ORIGIN = 0x08000000, LENGTH = 64K
+  FLASH (rx)  : ORIGIN = 0x08000000, LENGTH = DEFINED(PM_FLASH_BYTES) ? PM_FLASH_BYTES : 64K
   RAM   (xrw) : ORIGIN = 0x20000000, LENGTH = 20K
 }
 

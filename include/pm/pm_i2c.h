@@ -31,12 +31,11 @@
  * Timeout:
  *  - timeout_ms == 0: start and return. PM_OK if it already finished,
  *    PM_ERR_AGAIN when it is still running. The buffers stay borrowed until
- *    I2C_DONE/I2C_ERROR is polled.
+ *    I2C_DONE/I2C_ERROR is polled or pm_i2c_abort() returns.
  *  - timeout_ms > 0: wait up to timeout_ms. On expiry the port resets the
  *    peripheral (DeInit + Init) and `*done` reports the bytes actually moved.
- *    PM_ERR_TIMEOUT is returned. Bus clearing (9 clock pulses on SCL) is NOT
- *    attempted by this release; a slave that holds SDA low keeps the bus
- *    unusable until it is powered off or the line is fixed.
+ *    PM_ERR_TIMEOUT is returned. For a stuck bus, call pm_i2c_recover_bus()
+ *    separately after the transfer has ended.
  *
  * Errors:
  *  - A NACK from the addressed device (or during data) ends the transfer with
@@ -119,6 +118,19 @@ pm_err_t pm_i2c_read(pm_i2c_t *i, uint8_t addr7, uint8_t *data,
 pm_err_t pm_i2c_write_read(pm_i2c_t *i, uint8_t addr7, const uint8_t *wr,
                            size_t wr_len, uint8_t *rd, size_t rd_len,
                            size_t *done, uint32_t timeout_ms);
+
+/* Call from the same main-loop context as the transfer functions. Cancels
+ * an active transfer synchronously and returns the buffers to the caller.
+ * `done` is optional. If idle, returns PM_OK with zero progress. If the
+ * transfer completes during cancellation, its normal event stays queued.
+ * Cancellation itself does not enqueue an event. If port restart fails,
+ * the buffers are still returned and the port error is reported. */
+pm_err_t pm_i2c_abort(pm_i2c_t *i, size_t *done);
+
+/* Attempts single-master bus recovery in main-loop context. An active
+ * transfer returns PM_ERR_BUSY. A backend without recovery returns
+ * PM_ERR_DISABLED. F1 returns PM_ERR_BUS if either line remains low. */
+pm_err_t pm_i2c_recover_bus(pm_i2c_t *i);
 
 /* Pops one pending event (may be NULL) and optionally invokes `cb` with it in
  * main-loop context. Returns false when the queue is empty. */

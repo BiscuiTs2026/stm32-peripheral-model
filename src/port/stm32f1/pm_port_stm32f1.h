@@ -55,8 +55,7 @@ typedef struct {
 
 extern const pm_f1_spi_ctx_t pm_f1_spi_ctx;
 
-/* I2C pin map: SCL/SDA are open-drain alternate-function pins; pull-ups live
- * on the bus (on-board modules) and the port adds the internal weak ones. */
+/* I2C pin map: SCL/SDA are open drain with external bus pull-ups. */
 typedef struct {
     GPIO_TypeDef *scl_port;
     uint16_t      scl_pin;
@@ -84,6 +83,11 @@ typedef struct {
 } pm_f1_adc_ctx_t;
 
 extern const pm_f1_adc_ctx_t pm_f1_adc_ctx;
+
+#define PM_F1_ADC_COUNT 1u
+extern const pm_adc_ops_t pm_f1_adc_ops;
+extern const pm_adc_scan_ops_t pm_f1_adc_scan_ops;
+void pm_f1_gpio_clock_enable(GPIO_TypeDef *port);
 
 /* PWM channel map: one timer compare output per logical channel.
  * `timer_index` selects the shared timer state inside the port, so channels
@@ -154,5 +158,27 @@ typedef struct {
 } pm_f1_encoder_ctx_t;
 
 extern const pm_f1_encoder_ctx_t pm_f1_encoder_ctx;
+
+
+/* Peripheral operations and instance counts used by the registry. */
+#define PM_F1_I2C_COUNT 1u
+extern const pm_i2c_ops_t pm_f1_i2c_ops;
+#define PM_F1_UART_COUNT 3u
+extern const pm_uart_ops_t pm_f1_uart_ops;
+#define PM_F1_SPI_COUNT 2u
+#define PM_F1_TRACK_COUNT 1u
+extern const pm_spi_ops_t pm_f1_spi_ops;
+extern const pm_track_ops_t pm_f1_track_ops;
+#define PM_F1_PWM_COUNT 3u
+#define PM_F1_TONE_COUNT 1u
+extern const pm_pwm_ops_t pm_f1_pwm_ops;
+extern const pm_tone_ops_t pm_f1_tone_ops;
+#define PM_F1_ENCODER_COUNT 1u
+extern const pm_encoder_ops_t pm_f1_encoder_ops;
+#define PM_F1_RTC_COUNT 1u
+#define PM_F1_BKP_COUNT 1u
+extern const pm_rtc_ops_t pm_f1_rtc_ops;
+extern const pm_bkp_ops_t pm_f1_bkp_ops;
+bool pm_f1_timer_externally_busy(void *ctx, uint8_t hw_id);
 
 #endif /* PM_PORT_STM32F1_H */

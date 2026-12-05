@@ -1,6 +1,9 @@
 #include "pm_easy.h"
 #include "pm_platform.h"
-#include "board_f103c8.h"
+#ifndef PM_F1_BOARD_HEADER
+#define PM_F1_BOARD_HEADER "board_f103c8.h"
+#endif
+#include PM_F1_BOARD_HEADER
 
 static volatile uint32_t s_errors;
 PM_UART_DEF(g_console, 256, 512);

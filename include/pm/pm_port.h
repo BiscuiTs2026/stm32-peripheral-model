@@ -137,7 +137,7 @@ typedef struct {
     uint32_t tx_bytes;    /* bytes clocked out */
     uint32_t rx_bytes;    /* bytes clocked in (same as tx in full duplex) */
     uint32_t transfers;   /* transfers completed without error */
-    uint32_t aborted;     /* transfers stopped because the deadline expired */
+    uint32_t aborted;     /* transfers stopped by a deadline or explicit abort */
     uint32_t errors;      /* hardware error events */
     uint16_t last_error;  /* backend-specific error mask, 0 if none */
 } pm_spi_stats_t;
@@ -208,8 +208,11 @@ typedef struct {
     pm_err_t (*start_write_read)(void *ctx, pm_i2c_t *i, uint8_t addr7,
                                  const uint8_t *wr, uint16_t wr_len,
                                  uint8_t *rd, uint16_t rd_len);
-    /* Stops an in-flight transfer and reports how many bytes were moved. */
+    /* Quiesces the transfer before returning, even if reinitialization fails.
+     * Reports how many bytes were moved and discards pending transfer IRQs. */
     pm_err_t (*abort)(void *ctx, pm_i2c_t *i, uint16_t *done);
+    /* Optional. Clears the physical bus while no transfer is active. */
+    pm_err_t (*recover_bus)(void *ctx, pm_i2c_t *i);
 } pm_i2c_ops_t;
 
 /* ------------------------------------------------------------------- ADC */

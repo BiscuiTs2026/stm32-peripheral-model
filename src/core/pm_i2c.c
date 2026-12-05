@@ -103,10 +103,42 @@ static void clear_active(pm_i2c_t *s)
     pm_osal_critical_exit(irq);
 }
 
+static pm_err_t stop_transfer(pm_i2c_t *s, size_t *done, bool timed_out,
+                              uint16_t expected)
+{
+    uint16_t stopped = 0u;
+    pm_err_t rc = s->ops->abort(s->port_ctx, s, &stopped);
+    pm_irq_state_t irq = pm_osal_critical_enter();
+
+    if (s->active == 0u) {  /* The completion ISR won the race. */
+        stopped = s->last_done;
+        if (timed_out) {
+            rc = (s->last_error != 0u) ? fail_code(s) :
+                 ((stopped == expected) ? PM_OK : PM_ERR_IO);
+        }
+    } else {
+        s->active = 0u;
+        s->last_done = stopped;
+        s->stats.aborted++;
+        if (timed_out) {
+            if (s->count_errors != 0u) {
+                s->last_class = PM_I2C_ERRCLASS_TIMEOUT;
+                count_class(s, PM_I2C_ERRCLASS_TIMEOUT);
+            }
+            rc = PM_ERR_TIMEOUT;
+        }
+    }
+    pm_osal_critical_exit(irq);
+    if (done != NULL) {
+        *done = stopped;
+    }
+    return rc;
+}
+
 /* Waits for the port to finish the transaction started by the caller.
  * `expected` is wr_len + rd_len for a write_read. */
-static pm_err_t wait_complete(pm_i2c_t *s, uint16_t expected, size_t *done,
-                              uint32_t timeout_ms)
+static pm_err_t wait_complete_until(pm_i2c_t *s, uint16_t expected, size_t *done,
+                                     uint32_t timeout_ms, pm_osal_wait_t wait)
 {
     uint32_t start = pm_osal_now_ms();
 
@@ -114,6 +146,7 @@ static pm_err_t wait_complete(pm_i2c_t *s, uint16_t expected, size_t *done,
         uint8_t  active;
         uint8_t  failed;
         uint16_t got;
+        uint32_t elapsed;
         pm_irq_state_t irq;
 
         irq = pm_osal_critical_enter();
@@ -136,42 +169,23 @@ static pm_err_t wait_complete(pm_i2c_t *s, uint16_t expected, size_t *done,
             return PM_ERR_AGAIN;      /* started, still owning the buffers */
         }
 
-        if ((uint32_t)(pm_osal_now_ms() - start) >= timeout_ms) {
-            uint16_t stopped = 0u;
-
-            if (s->ops->abort(s->port_ctx, s, &stopped) != PM_OK) {
-                stopped = 0u;
-            }
-
-            irq = pm_osal_critical_enter();
-            active = s->active;       /* the completion ISR may have won */
-            failed = s->last_error;
-            got    = s->last_done;
-            if (active != 0u) {
-                s->active    = 0u;
-                s->last_done = stopped;
-                s->stats.aborted++;
-            }
-            pm_osal_critical_exit(irq);
-
-            if (active == 0u) {       /* finished while the abort ran */
-                if (done != NULL) {
-                    *done = got;
-                }
-                return (failed != 0u) ? fail_code(s) : PM_OK;
-            }
-            if (done != NULL) {
-                *done = stopped;
-            }
-            if (s->count_errors != 0u) {
-                s->last_class = PM_I2C_ERRCLASS_TIMEOUT;
-                count_class(s, PM_I2C_ERRCLASS_TIMEOUT);
-            }
-            return PM_ERR_TIMEOUT;
+        elapsed = (uint32_t)(pm_osal_now_ms() - start);
+        if (elapsed >= timeout_ms) {
+            return stop_transfer(s, done, true, expected);
         }
 
-        pm_osal_delay_ms(1u);
+        pm_osal_wait_event(wait, timeout_ms - elapsed);
     }
+}
+
+static pm_err_t wait_complete(pm_i2c_t *s, uint16_t expected, size_t *done,
+                              uint32_t timeout_ms)
+{
+    pm_osal_wait_t wait = (timeout_ms != 0u) ? pm_osal_wait_prepare(s) : NULL;
+    pm_err_t rc = wait_complete_until(s, expected, done, timeout_ms, wait);
+
+    pm_osal_wait_finish(wait);
+    return rc;
 }
 
 static bool addr_valid(uint8_t addr7)
@@ -354,6 +368,40 @@ pm_err_t pm_i2c_write_read(pm_i2c_t *i, uint8_t addr7, const uint8_t *wr,
     return wait_complete(i, (uint16_t)(wr_len + rd_len), done, timeout_ms);
 }
 
+pm_err_t pm_i2c_abort(pm_i2c_t *i, size_t *done)
+{
+    if (done != NULL) {
+        *done = 0u;
+    }
+    if (i == NULL) {
+        return PM_ERR_NULL;
+    }
+    if (i->state != PM_I2C_STATE_READY) {
+        return PM_ERR_STATE;
+    }
+    if (i->active == 0u) {
+        return PM_OK;
+    }
+    return stop_transfer(i, done, false, 0u);
+}
+
+pm_err_t pm_i2c_recover_bus(pm_i2c_t *i)
+{
+    if (i == NULL) {
+        return PM_ERR_NULL;
+    }
+    if (i->state != PM_I2C_STATE_READY) {
+        return PM_ERR_STATE;
+    }
+    if (i->active != 0u) {
+        return PM_ERR_BUSY;
+    }
+    if (i->ops->recover_bus == NULL) {
+        return PM_ERR_DISABLED;
+    }
+    return i->ops->recover_bus(i->port_ctx, i);
+}
+
 bool pm_i2c_poll(pm_i2c_t *i, pm_evt_t *evt, pm_i2c_evt_cb_t cb,
                  void *user_ctx)
 {
@@ -439,12 +487,16 @@ void pm_i2c_hw_done(pm_i2c_t *i, uint16_t tx_bytes, uint16_t rx_bytes)
     i->stats.tx_bytes += tx_bytes;
     i->stats.rx_bytes += rx_bytes;
     pm_evtq_push(&i->evtq, PM_EVT_I2C_DONE, i->hw_id, i->last_done);
+    pm_osal_signal_from_isr(i);
 }
 
 void pm_i2c_hw_error(pm_i2c_t *i, uint16_t hw_error_mask, uint16_t done)
 {
     if ((i == NULL) || (i->state != PM_I2C_STATE_READY)) {
         return;
+    }
+    if (i->active == 0u) {
+        return;                       /* late error after completion or abort */
     }
 
     i->stats.errors++;
@@ -457,11 +509,10 @@ void pm_i2c_hw_error(pm_i2c_t *i, uint16_t hw_error_mask, uint16_t done)
         count_class(i, cls);
     }
 
-    if (i->active != 0u) {
-        i->last_done  = done;
-        i->last_error = 1u;
-        PM_BARRIER();
-        i->active = 0u;
-    }
+    i->last_done  = done;
+    i->last_error = 1u;
+    PM_BARRIER();
+    i->active = 0u;
     pm_evtq_push(&i->evtq, PM_EVT_I2C_ERROR, i->hw_id, hw_error_mask);
+    pm_osal_signal_from_isr(i);
 }
